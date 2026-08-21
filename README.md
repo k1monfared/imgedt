@@ -4,7 +4,7 @@
 
 [Website](https://k1monfared.github.io/imgedt/) | [Download APK](https://github.com/k1monfared/imgedt/releases/latest) | [Changelog](CHANGELOG.md)
 
-**Status**: POC | **Version**: 0.1.0 | **License**: GPL v2 | **Min Android**: 5.0+
+**Status**: POC | **Version**: 0.1.0 | **License**: GPL v3 | **Min Android**: 5.0+
 
 ---
 
@@ -223,22 +223,24 @@ imgedt/
 │   ├── build.yml                       # CI: build on push/PR
 │   └── release.yml                     # CD: APK release on version tag
 ├── CHANGELOG.md
-└── LICENSE                             # GNU GPL v2.0
+└── LICENSE                             # GNU GPL v3.0
 ```
 
 ---
 
 ## License
 
-ImgEdt is licensed under the **GNU General Public License v2.0** (GPL-2.0).
+ImgEdt is licensed under the **GNU General Public License v3.0** (GPL-3.0).
 
-### Why GPL v2?
+### Why GPL v3?
 
-The core image processing shaders are derived from [Telegram's Android app](https://github.com/DrKLO/Telegram), which is licensed under GPL v2. Under the terms of GPL v2, any derivative work that incorporates GPL-licensed code must itself be distributed under the same license. Since ImgEdt ports Telegram's GLSL shader algorithms (color space conversions, tone curves, noise functions, vignette math), the entire project inherits the GPL v2 obligation.
+The core image processing shaders are ported from [Telegram's Android app](https://github.com/DrKLO/Telegram). Telegram's source headers state that the code is licensed under "GNU GPL v. 2 or later", which permits choosing GPL v3 for derivative works. ImgEdt ports Telegram's GLSL shader algorithms (color space conversions, tone curves, noise functions, vignette math) into a clean standalone architecture and distributes the result under GPL v3.
+
+GPL v3 provides the same copyleft protection as GPL v2 and adds clearer language around patents, anti-circumvention, and compatibility with other modern free licenses.
 
 ### What this means for contributors
 
-All contributions to ImgEdt will be licensed under GPL v2. You can freely use, modify, and distribute ImgEdt, but any distributed derivative must also be GPL v2 and include source code.
+All contributions to ImgEdt will be licensed under GPL v3. You can freely use, modify, and distribute ImgEdt, but any distributed derivative must also be GPL v3 and include source code.
 
 ### What this means for users
 
@@ -246,7 +248,7 @@ You will always have access to the full source code. You can build the app yours
 
 ### Embedding the editor library
 
-If you embed the editor library (AAR) in your own app, your app must also be GPL v2 compatible. If you need a permissive license for embedding, the long-term plan is to rewrite the shader algorithms from scratch (without reference to Telegram's code) and relicense those components. This has not happened yet.
+If you embed the editor library (AAR) in your own app, your app must also be GPL v3 compatible. If you need a permissive license for embedding, the long-term plan is to rewrite the shader algorithms from scratch (without reference to Telegram's code) and relicense those components. This has not happened yet.
 
 ---
 
