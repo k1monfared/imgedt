@@ -93,6 +93,7 @@ add_all_tests() {
     add_instrumented_test "${PKG}.paint.PaintViewTest"
     add_instrumented_test "${PKG}.filter.FilterRendererTest"
     add_instrumented_test "${PKG}.PerformanceTest"
+    add_instrumented_test "${PKG}.ExifKeepTest"
 }
 
 map_source_to_tests() {
@@ -148,6 +149,7 @@ map_source_to_tests() {
             ;;
         ImageUtils.java|ImageUtilsMathTest.java)
             add_jvm_test "${PKG}.ImageUtilsMathTest"
+            add_instrumented_test "${PKG}.ExifKeepTest"
             ;;
 
         # Dependency mappings (no direct test, but triggers downstream)
@@ -173,6 +175,9 @@ map_source_to_tests() {
             ;;
         FilterRendererTest.java)
             add_instrumented_test "${PKG}.filter.FilterRendererTest"
+            ;;
+        ExifKeepTest.java)
+            add_instrumented_test "${PKG}.ExifKeepTest"
             ;;
         PerformanceTest.java)
             add_instrumented_test "${PKG}.PerformanceTest"

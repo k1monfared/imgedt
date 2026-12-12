@@ -39,6 +39,7 @@
             - [x] Gallery with albums and numbered multi-select
             - [x] Share several photos; review, edit and save several
             - [x] Receive several photos from other apps
+            - [x] Edited copies keep the date taken and camera, not the location
         - Missing features:
             - [] Skin smoothing
             - [] Blur brush

@@ -709,12 +709,16 @@ public class EditorActivity extends Activity {
             Bitmap result = null;
             try {
                 result = r.renderToBitmap(0, true);
+                Uri source = getIntent() != null
+                        ? (Uri) getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
+                java.util.Map<String, String> exif =
+                        ImageUtils.readKeptExif(getContentResolver(), source);
                 if (result == null) {
                     error = "Couldn't render the photo";
                 } else if (forShare) {
-                    uri = ImageUtils.writeShareFile(this, result);
+                    uri = ImageUtils.writeShareFile(this, result, exif);
                 } else {
-                    uri = ImageUtils.saveToGallery(this, result);
+                    uri = ImageUtils.saveToGallery(this, result, exif);
                 }
             } catch (Exception e) {
                 error = forShare ? "Couldn't prepare the photo to share" : "Couldn't save the photo";
