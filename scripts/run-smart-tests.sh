@@ -95,6 +95,7 @@ add_all_tests() {
     add_instrumented_test "${PKG}.PerformanceTest"
     add_instrumented_test "${PKG}.ExifKeepTest"
     add_instrumented_test "${PKG}.SessionStoreTest"
+    add_instrumented_test "${PKG}.EditRestoreTest"
     add_jvm_test "${PKG}.filter.FilterParamsStateTest"
 }
 
@@ -181,6 +182,10 @@ map_source_to_tests() {
             ;;
         SessionStore.java|SessionStoreTest.java)
             add_instrumented_test "${PKG}.SessionStoreTest"
+            add_instrumented_test "${PKG}.EditRestoreTest"
+            ;;
+        EditRestoreTest.java)
+            add_instrumented_test "${PKG}.EditRestoreTest"
             ;;
         FilterParamsStateTest.java)
             add_jvm_test "${PKG}.filter.FilterParamsStateTest"
