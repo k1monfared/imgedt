@@ -119,46 +119,55 @@ public class CropView extends View {
         invalidate();
     }
 
-    /**
-     * Produce the final cropped bitmap.
-     */
+    /** True when the crop, rotation or mirror differs from the untouched photo. */
+    public boolean hasChanges() {
+        if (state == null || areaView == null || bitmap == null) return false;
+        RectF crop = areaView.getCropRect();
+        float photoAspect = state.getOrientedWidth() / state.getOrientedHeight();
+        float cropAspect = crop.width() / crop.height();
+        return state.hasChanges() || Math.abs(photoAspect - cropAspect) > 0.01f;
+    }
+
+    /** Crops the bitmap shown in this view. */
     public Bitmap cropBitmap(int maxSide) {
-        if (bitmap == null || state == null || areaView == null) return null;
+        return cropBitmap(bitmap, 0, maxSide);
+    }
+
+    /**
+     * Applies the current crop, rotation and mirror to {@code src}, which may be
+     * larger than the bitmap shown in this view but must have the same aspect.
+     *
+     * @param src         the photo or drawing layer at full size
+     * @param background  color for areas outside the photo (0 for transparent)
+     * @param maxSide     longest side of the output
+     */
+    public Bitmap cropBitmap(Bitmap src, int background, int maxSide) {
+        if (bitmap == null || state == null || areaView == null || src == null) return null;
 
         RectF cropRect = areaView.getCropRect();
-        float cropW = cropRect.width();
-        float cropH = cropRect.height();
+        // Source pixels per pixel of the shown bitmap
+        float k = src.getWidth() / state.width;
+        float f = k / state.scale;
+        float limit = Math.min(1f, maxSide / Math.max(cropRect.width() * f, cropRect.height() * f));
+        f *= limit;
 
-        // Scale output to fit within maxSide
-        float outputScale;
-        if (cropW > cropH) {
-            outputScale = Math.min(maxSide / cropW, 1.0f);
-        } else {
-            outputScale = Math.min(maxSide / cropH, 1.0f);
-        }
-
-        // Compute output dimensions relative to bitmap space
-        float sc = Math.max(bitmap.getWidth(), bitmap.getHeight())
-                / Math.max(state.getOrientedWidth(), state.getOrientedHeight());
-
-        int outW = Math.round(cropW * sc / state.scale * outputScale);
-        int outH = Math.round(cropH * sc / state.scale * outputScale);
-        if (outW <= 0 || outH <= 0) return null;
+        int outW = Math.max(1, Math.round(cropRect.width() * f));
+        int outH = Math.max(1, Math.round(cropRect.height() * f));
 
         Bitmap output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        if (background != 0) output.eraseColor(background);
         Canvas canvas = new Canvas(output);
 
         Matrix m = new Matrix();
-        m.postTranslate(-bitmap.getWidth() / 2f, -bitmap.getHeight() / 2f);
+        m.postTranslate(-src.getWidth() / 2f, -src.getHeight() / 2f);
         if (state.mirrored) m.postScale(-1, 1);
-        m.postScale(1 / sc, 1 / sc);
+        m.postScale(1 / k, 1 / k);
         m.postRotate(state.orientation);
         m.postConcat(state.matrix);
-        float finalScale = outputScale * sc / state.scale;
-        m.postScale(finalScale, finalScale);
+        m.postScale(f, f);
         m.postTranslate(outW / 2f, outH / 2f);
 
-        canvas.drawBitmap(bitmap, m, bitmapPaint);
+        canvas.drawBitmap(src, m, bitmapPaint);
         return output;
     }
 
