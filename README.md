@@ -21,7 +21,7 @@ The project has two goals:
 
 ---
 
-## Features (v0.2.0)
+## Features (v0.3.0)
 
 The editor follows the photo editing part of Telegram's media editor: the same tools, in the same order, without the rest of Telegram.
 
@@ -70,8 +70,11 @@ Sliders in Telegram's order. Changes appear instantly as you drag. Hold the phot
 
 ### App
 
-- Opens photos from the system photo picker, or from other apps through Share, Edit and Open with
-- No permissions on Android 10 and later; storage permission only on Android 9 and earlier, only for saving
+- Gallery of your photos, newest first, with albums
+- Select several photos with numbered checks, in the order you tap them (long press or tap the circle)
+- Share several photos at once, or open them all to review, edit each one, drop some, then share or save
+- Receives one or several photos shared from other apps (Share, Edit, Open with); one photo opens straight in the editor
+- "Browse" opens the system photo picker, which needs no permission
 - Saves to the gallery at full resolution (JPEG quality 95) with EXIF orientation applied
 - Share the edited photo straight to another app
 - No network permission, no ads, no tracking
@@ -86,13 +89,23 @@ Sliders in Telegram's order. Changes appear instantly as you drag. Hold the phot
 
 ---
 
+### Permissions
+
+| Permission | Why | When |
+|---|---|---|
+| `READ_MEDIA_IMAGES` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 12 and earlier) | Only to show the gallery grid on the home screen | Asked once on first launch; the app works without it |
+| `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you allow only some photos instead of all of them | Same prompt as above |
+| `WRITE_EXTERNAL_STORAGE` (Android 9 and earlier) | Saving to Pictures/ImgEdt | Only when you save |
+
+If you say no, "Browse" opens the system photo picker and photos shared from other apps still open, because both come with their own one-time access.
+
 ## Technical Overview
 
 ### Architecture
 
 ImgEdt is a two-module Gradle project:
 
-- **app/** (`com.imgedt.app`): Thin launcher shell. Handles photo picking, permissions, and launches the editor.
+- **app/** (`com.imgedt.app`): Gallery, multi-select, sharing several photos, and receiving photos from other apps. Launches the editor.
 - **editor/** (`com.imgedt.editor`): The editor library. Contains all editing logic, UI, shaders, and activities. Designed to eventually be distributed as a standalone AAR.
 
 All UI is built programmatically in Java (no XML layouts). This keeps the codebase compact and makes the rendering pipeline easier to follow.
@@ -219,13 +232,16 @@ Contributions are welcome. Here is how to get involved.
 imgedt/
 ├── app/
 │   └── src/main/java/com/imgedt/app/
-│       └── MainActivity.java           # Photo picker and share/edit intents
+│       ├── MainActivity.java           # Gallery grid, albums, multi-select, share
+│       ├── SelectionActivity.java      # Review, edit, share or save several photos; receives shared photos
+│       └── gallery/                    # MediaStore query, albums, selection order, thumbnails
 ├── editor/
 │   └── src/main/java/com/imgedt/editor/
 │       ├── EditorActivity.java         # Main editor: Tune, Tint, Curves, Blur, save, share
 │       ├── EditSession.java            # The photo and drawing layer shared by the screens
 │       ├── ImageUtils.java             # Decoding, EXIF orientation, saving
 │       ├── ShareProvider.java          # Shares the edited photo with other apps
+│       ├── ShareIntents.java           # Builds and reads share intents for one or several photos
 │       ├── CurvesView.java             # Curves editor
 │       ├── BlurControlView.java        # Blur position, size and angle handles
 │       ├── Ui.java                     # Small helpers for code-built UI

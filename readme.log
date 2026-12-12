@@ -17,7 +17,7 @@
     - Build system: Gradle 8.7 with Android Gradle Plugin 8.6.1
     - Rendering: OpenGL ES 2.0 via EGL on a dedicated HandlerThread
     - Architecture: Two-module Gradle project
-        - app/ (com.imgedt.app): Thin launcher shell. Photo picker, permissions, launches editor.
+        - app/ (com.imgedt.app): Gallery, multi-select, sharing several photos, receiving shared photos. Launches the editor.
         - editor/ (com.imgedt.editor): The editor library. Contains all editing logic, UI, and shaders. Designed to eventually be distributed as an AAR.
     - Filter pipeline:
         - Source bitmap is uploaded as a GL texture, scaled to the preview size
@@ -73,8 +73,12 @@
         - [x] Unlimited undo and redo
         - [x] Drawings on their own layer, never recolored by adjustments
     - App:
-        - [x] System photo picker, plus Share, Edit and Open with from other apps
-        - [x] No permissions on Android 10 and later; storage permission on Android 9 and earlier only for saving
+        - [x] Gallery of all photos with albums, newest first
+        - [x] Numbered multi-select in tap order; share several at once
+        - [x] Review screen for several photos: edit each, remove, share all, save edited ones
+        - [x] Receives one or several photos from other apps (Share, Edit, Open with)
+        - [x] System photo picker as a no-permission fallback
+        - [x] Photo access only for the gallery grid, asked once; works without it
         - [x] Save to gallery at full resolution (JPEG quality 95)
         - [x] Share the edited photo
         - [x] No network permission, no runtime libraries
@@ -160,7 +164,9 @@
 - Project Structure
     - app/
         - src/main/java/com/imgedt/app/
-            - MainActivity.java: Photo picker, permissions, launches EditorActivity
+            - MainActivity.java: Gallery grid, albums, multi-select, share
+            - SelectionActivity.java: Review, edit, share or save several photos; receives shared photos
+            - gallery/: MediaStore query, albums, selection order, thumbnails
         - src/main/res/: App resources (icon, strings, styles)
         - build.gradle: App module config (applicationId, version)
     - editor/
@@ -169,6 +175,7 @@
             - EditSession.java: The photo and drawing layer shared by the screens
             - ImageUtils.java: Decoding, EXIF orientation, saving
             - ShareProvider.java: Shares the edited photo with other apps
+            - ShareIntents.java: Builds and reads share intents for one or several photos
             - CurvesView.java: Curves editor
             - BlurControlView.java: Blur position, size and angle handles
             - Ui.java: Small helpers for code-built UI

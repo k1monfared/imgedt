@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Added
+- Gallery on the home screen with all photos, newest first, and an album menu
+- Select several photos with numbered checks in tap order (long press, or tap the circle)
+- Share several photos at once from the gallery
+- Review screen for several photos: swipe through, edit any of them, remove some, share all, or save the edited ones
+- Receive several photos at once from other apps (Share with several photos selected)
+- One photo shared from another app opens straight in the editor
+- "Browse" opens the system photo picker, with several photos allowed
+- Partial photo access on Android 14 and later, with a banner to change it
+
+### Changed
+- Photo access is asked once, only for the gallery grid; the app works without it
+- Sharing keeps earlier share files for a day instead of deleting them, so a slow app can still read them
+- Saved photos get unique names, so saving several in the same second no longer overwrites one
+
+### Fixed
+- Photos opened from other apps on Android 5 and 6 now come in the right way up
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

@@ -2,8 +2,8 @@
     - Last Updated: 2026-12-12
     - Development Mode: Claude Code
     - Stage: Beta
-    - Version: 0.2.0
-    - Next Milestone: Test 0.2.0 on physical devices, then skin smoothing and blur brush
+    - Version: 0.3.0
+    - Next Milestone: Test 0.3.0 on physical devices, then skin smoothing and blur brush
 
 - Development Stages
     - [x] Initial Setup
@@ -35,6 +35,10 @@
             - [x] Unlimited undo and redo
             - [x] Share, and open from other apps
             - [x] No runtime libraries
+        - Done in 0.3.0:
+            - [x] Gallery with albums and numbered multi-select
+            - [x] Share several photos; review, edit and save several
+            - [x] Receive several photos from other apps
         - Missing features:
             - [] Skin smoothing
             - [] Blur brush
