@@ -40,11 +40,11 @@
             - [x] Share several photos; review, edit and save several
             - [x] Receive several photos from other apps
             - [x] Edited copies keep the date taken and camera, not the location
+            - [x] Unsaved edit survives Android closing the app
         - Missing features:
             - [] Skin smoothing
             - [] Blur brush
             - [] Edit entities after leaving the Draw screen
-            - [] Keep an unsaved edit when Android closes the app
         - Stability: device tests run on an emulator in CI; needs testing on physical devices
     - [] Production Ready
     - [] Maintenance Mode

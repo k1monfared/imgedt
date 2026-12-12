@@ -37,6 +37,10 @@ public final class EditSession {
     public Bitmap previewNoOverlay;
     /** True when there are edits that have not been saved or shared. */
     public boolean dirty;
+    /** True once crop or rotate replaced the photo pixels. */
+    public boolean baseEdited;
+    /** Goes up each time the base or the overlay changes, so unchanged layers aren't written again. */
+    public int version;
 
     public static synchronized EditSession get() {
         return current;
@@ -59,10 +63,13 @@ public final class EditSession {
 
     public void setBase(Bitmap newBase) {
         base = newBase;
+        baseEdited = true;
+        version++;
     }
 
     public void setOverlay(Bitmap newOverlay) {
         overlay = newOverlay;
+        version++;
     }
 
     public void clearPreviews() {

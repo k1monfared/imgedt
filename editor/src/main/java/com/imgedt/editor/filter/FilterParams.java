@@ -155,6 +155,72 @@ public class FilterParams {
         blurAngle = 0f;
     }
 
+    /**
+     * The decimal settings as one array, so the edit can be kept across Android
+     * closing the app. Read back with {@link #restoreState(float[], int[])}.
+     */
+    public float[] floatState() {
+        float[] out = new float[18 + 4 * CurveChannel.POINT_COUNT];
+        int i = 0;
+        out[i++] = enhanceValue;
+        out[i++] = exposureValue;
+        out[i++] = contrastValue;
+        out[i++] = saturationValue;
+        out[i++] = warmthValue;
+        out[i++] = highlightsValue;
+        out[i++] = shadowsValue;
+        out[i++] = vignetteValue;
+        out[i++] = grainValue;
+        out[i++] = sharpenValue;
+        out[i++] = fadeValue;
+        out[i++] = shadowsTintIntensity;
+        out[i++] = highlightsTintIntensity;
+        out[i++] = blurCenterX;
+        out[i++] = blurCenterY;
+        out[i++] = blurSize;
+        out[i++] = blurFalloff;
+        out[i++] = blurAngle;
+        for (CurveChannel c : new CurveChannel[]{curveLuminance, curveRed, curveGreen, curveBlue}) {
+            for (float v : c.outputs) out[i++] = v;
+        }
+        return out;
+    }
+
+    /** The whole-number settings: tint colors and blur type. */
+    public int[] intState() {
+        return new int[]{shadowsTintColor, highlightsTintColor, blurType};
+    }
+
+    /** Restores settings saved with {@link #floatState()} and {@link #intState()}. Ignores arrays of the wrong size. */
+    public void restoreState(float[] f, int[] n) {
+        if (f == null || n == null || f.length != 18 + 4 * CurveChannel.POINT_COUNT || n.length != 3) return;
+        int i = 0;
+        enhanceValue = f[i++];
+        exposureValue = f[i++];
+        contrastValue = f[i++];
+        saturationValue = f[i++];
+        warmthValue = f[i++];
+        highlightsValue = f[i++];
+        shadowsValue = f[i++];
+        vignetteValue = f[i++];
+        grainValue = f[i++];
+        sharpenValue = f[i++];
+        fadeValue = f[i++];
+        shadowsTintIntensity = f[i++];
+        highlightsTintIntensity = f[i++];
+        blurCenterX = f[i++];
+        blurCenterY = f[i++];
+        blurSize = f[i++];
+        blurFalloff = f[i++];
+        blurAngle = f[i++];
+        for (CurveChannel c : new CurveChannel[]{curveLuminance, curveRed, curveGreen, curveBlue}) {
+            for (int k = 0; k < CurveChannel.POINT_COUNT; k++) c.outputs[k] = f[i++];
+        }
+        shadowsTintColor = n[0];
+        highlightsTintColor = n[1];
+        blurType = n[2];
+    }
+
     /** Converts an ARGB color int to the 0..1 RGB triple the shader expects. */
     public static float[] colorToVec3(int color) {
         return new float[]{

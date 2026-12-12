@@ -28,10 +28,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.imgedt.editor.crop.CropActivity;
+
 import com.imgedt.editor.filter.CurveChannel;
 import com.imgedt.editor.filter.FilterParams;
 import com.imgedt.editor.filter.FilterRenderer;
 import com.imgedt.editor.paint.PaintActivity;
+
+import java.io.IOException;
 
 /**
  * The editor's main screen: a live preview of the photo with Crop, Draw and Tune
@@ -185,16 +188,106 @@ public class EditorActivity extends Activity {
 
         session = EditSession.get();
         if (savedInstanceState != null && session != null && session.base != null) {
-            onSessionReady(savedInstanceState.getBoolean("unsaved"));
+            sessionToken = savedInstanceState.getString(STATE_TOKEN);
+            onSessionReady(savedInstanceState.getBoolean(STATE_UNSAVED));
+        } else if (savedInstanceState != null && savedInstanceState.getString(STATE_TOKEN) != null) {
+            // Android closed the app while it was in the background: rebuild the edit.
+            restoreSession(savedInstanceState);
         } else {
             loadImage();
         }
     }
 
+    private static final String STATE_UNSAVED = "unsaved";
+    private static final String STATE_TOKEN = "session_token";
+    private static final String STATE_FLOATS = "params_f";
+    private static final String STATE_INTS = "params_i";
+
+    /** Ties the layers kept in the cache to this edit. */
+    private String sessionToken;
+    /** The layers' version last written to the cache, or -1. */
+    private int storedVersion = -1;
+
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("unsaved", unsaved);
+        out.putBoolean(STATE_UNSAVED, unsaved);
+        if (session != null && sessionToken != null) {
+            out.putString(STATE_TOKEN, sessionToken);
+            out.putFloatArray(STATE_FLOATS, session.params.floatState());
+            out.putIntArray(STATE_INTS, session.params.intState());
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Keep the cropped photo and drawings on disk while in the background. Sliders
+        // travel in the saved state, so only crop and draw changes need writing.
+        if (isFinishing() || session == null || session.base == null || sessionToken == null) return;
+        if (session.version == storedVersion) return;
+        final int version = session.version;
+        final String token = sessionToken;
+        final Bitmap base = session.baseEdited ? session.base : null;
+        final Bitmap overlay = session.overlay;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            try {
+                SessionStore.write(app, token, base, overlay);
+                main.post(() -> storedVersion = version);
+            } catch (IOException | RuntimeException ignored) {
+                // Without the files a restart falls back to the original photo and the sliders.
+            }
+        }, "ImgEdtKeep").start();
+    }
+
+    private void restoreSession(Bundle state) {
+        final Uri uri = getIntent() != null ? getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
+        final String token = state.getString(STATE_TOKEN);
+        final float[] floats = state.getFloatArray(STATE_FLOATS);
+        final int[] ints = state.getIntArray(STATE_INTS);
+        final boolean wasUnsaved = state.getBoolean(STATE_UNSAVED);
+        setBusy(true);
+        new Thread(() -> {
+            Bitmap base = null;
+            Bitmap overlay = null;
+            boolean baseEdited = false;
+            try {
+                if (SessionStore.has(this, token)) {
+                    base = SessionStore.readBase(this);
+                    baseEdited = base != null;
+                    overlay = SessionStore.readOverlay(this);
+                }
+                if (base == null && uri != null) {
+                    base = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), uri);
+                }
+                if (overlay != null && base != null && (overlay.getWidth() != base.getWidth()
+                        || overlay.getHeight() != base.getHeight())) {
+                    overlay = null; // never draw a layer that doesn't line up
+                }
+            } catch (OutOfMemoryError e) {
+                base = null;
+            }
+            final Bitmap b = base;
+            final Bitmap o = overlay;
+            final boolean edited = baseEdited;
+            main.post(() -> {
+                if (isFinishing()) return;
+                setBusy(false);
+                if (b == null) {
+                    Toast.makeText(this, "Couldn't open this photo", Toast.LENGTH_SHORT).show();
+                    finish();
+                    return;
+                }
+                session = EditSession.start(b);
+                session.overlay = o;
+                session.baseEdited = edited;
+                session.params.restoreState(floats, ints);
+                sessionToken = token;
+                storedVersion = session.version;
+                onSessionReady(wasUnsaved);
+            });
+        }, "ImgEdtRestore").start();
     }
 
     // ------------------------------------------------------------- loading
@@ -206,7 +299,11 @@ public class EditorActivity extends Activity {
             return;
         }
         setBusy(true);
+        sessionToken = Long.toHexString(System.nanoTime()) + Integer.toHexString(hashCode());
+        storedVersion = -1;
+        final android.content.Context app = getApplicationContext();
         new Thread(() -> {
+            SessionStore.clear(app);
             Bitmap bitmap;
             try {
                 bitmap = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), uri);
@@ -802,6 +899,8 @@ public class EditorActivity extends Activity {
             if (renderer != null) renderer.release();
             renderer = null;
             EditSession.end();
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> SessionStore.clear(app), "ImgEdtClear").start();
         }
     }
 

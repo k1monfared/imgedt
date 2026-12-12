@@ -81,12 +81,12 @@
         - [x] Photo access only for the gallery grid, asked once; works without it
         - [x] Save to gallery at full resolution (JPEG quality 95)
         - [x] Share the edited photo
+        - [x] Unsaved edit survives Android closing the app
         - [x] No network permission, no runtime libraries
     - Not included yet:
         - [] Skin smoothing and blur brush
         - [] Telegram's own sticker packs (emoji used instead)
         - [] Editing shapes, text and stickers after leaving the Draw screen
-        - [] Keeping an unsaved edit if Android closes the app
 
 - Roadmap
     - Near term:
@@ -95,7 +95,6 @@
         - [] Blur brush
     - Medium term:
         - [] Keep entities editable after leaving the Draw screen
-        - [] Save and restore an edit when Android closes the app
     - Long term:
         - [] Package editor module as standalone AAR for library distribution
         - [] F-Droid submission
