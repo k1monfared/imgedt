@@ -95,19 +95,18 @@ public class PaintViewTest {
     }
 
     @Test
-    public void undo_maxStack_evictsOldest() {
-        // Perform 21 strokes (max undo is 20)
-        for (int i = 0; i < 21; i++) {
+    public void undo_everyStrokeCanBeUndone() {
+        // Strokes are kept as vectors, so there is no undo limit
+        for (int i = 0; i < 30; i++) {
             simulateStroke(10 + i, 10 + i, 10 + i, 10 + i);
         }
-
-        // Should be able to undo 20 times
         int undoCount = 0;
         while (paintView.canUndo()) {
             paintView.undo();
             undoCount++;
         }
-        assertEquals(20, undoCount);
+        assertEquals(30, undoCount);
+        assertTrue(paintView.canRedo());
     }
 
     @Test

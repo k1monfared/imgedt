@@ -1,387 +1,435 @@
 package com.imgedt.editor.paint;
 
 import android.app.Activity;
-import android.content.Intent;
+import android.app.AlertDialog;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Bundle;
-import android.util.TypedValue;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
-
-import com.imgedt.editor.ImageUtils;
+import com.imgedt.editor.EditSession;
 import com.imgedt.editor.R;
+import com.imgedt.editor.Ui;
 
 /**
- * Activity for freehand drawing on top of an image.
- * Provides brush color/opacity selection, size adjustment, eraser, and undo.
+ * Draw on the photo: pen, arrow, marker, neon and eraser brushes, shapes, text
+ * and emoji stickers. The result goes to the session's drawing layer, which sits
+ * on top of the photo and is not changed by adjustments.
  */
-public class PaintActivity extends Activity {
+public class PaintActivity extends Activity implements PaintView.Listener {
 
-    public static final String EXTRA_IMAGE_URI = "image_uri";
-    public static final String EXTRA_RESULT_PATH = "result_path";
+    private static final String[] BRUSH_NAMES = {"Pen", "Arrow", "Marker", "Neon", "Eraser"};
+    private static final int[] BRUSHES = {
+            DrawOp.Stroke.PEN, DrawOp.Stroke.ARROW, DrawOp.Stroke.MARKER, DrawOp.Stroke.NEON, DrawOp.Stroke.ERASER};
+    private static final String[] SHAPE_NAMES = {"Rectangle", "Ellipse", "Star", "Arrow"};
+    private static final String[] TEXT_STYLES = {"Plain", "Outline", "Frame", "Soft frame"};
+    private static final String[] FONTS = {"Sans", "Serif", "Mono", "Narrow"};
+    private static final String[] ALIGN = {"Left", "Center", "Right"};
 
+    private EditSession session;
     private PaintView paintView;
-    private ImageView backgroundView;
-    private Bitmap sourceBitmap;
-
-    private int currentColor = Color.RED;
-    private float currentSize = 20f;
-    private boolean isEraser = false;
-    private View selectedSwatch;
-    private ImageView eraserBtn;
-    private ImageView undoBtn;
-    private ImageView redoBtn;
-
-    private static final int[] COLORS = {
-            Color.RED, 0xFFFF9800, 0xFFFFEB3B, 0xFF4CAF50,
-            0xFF2196F3, 0xFF9C27B0, Color.WHITE, Color.BLACK
-    };
+    private ImageView undoBtn, redoBtn;
+    private LinearLayout toolRow, optionRow, colorRow;
+    private SeekBar sizeBar;
+    private final TextView[] toolButtons = new TextView[BRUSH_NAMES.length + 3];
+    private int shapeType = DrawOp.Shape.RECTANGLE;
+    private boolean shapeFilled;
+    private int selectedTool; // index into toolButtons
+    private int textStyle = DrawOp.Text.STYLE_PLAIN;
+    private int textFont = DrawOp.Text.FONT_SANS;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        Ui.setupFullscreen(this);
+
+        session = EditSession.get();
+        if (session == null || session.base == null) {
+            finish();
+            return;
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        int panelHeight = dp(168);
 
-        // Background image
-        backgroundView = new ImageView(this);
-        backgroundView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        root.addView(backgroundView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // Paint overlay
         paintView = new PaintView(this);
-        FrameLayout.LayoutParams paintLp = new FrameLayout.LayoutParams(
+        paintView.setListener(this);
+        Bitmap bg = session.previewNoOverlay != null ? session.previewNoOverlay : session.base;
+        paintView.setPhoto(session.base.getWidth(), session.base.getHeight(), bg, session.overlay);
+        paintView.setBrushSize(dp(8));
+        FrameLayout.LayoutParams pvLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        paintLp.bottomMargin = dp(172);
-        root.addView(paintView, paintLp);
+        pvLp.topMargin = dp(52);
+        pvLp.bottomMargin = panelHeight;
+        root.addView(paintView, pvLp);
 
-        // Bottom panel
-        LinearLayout bottomPanel = new LinearLayout(this);
-        bottomPanel.setOrientation(LinearLayout.VERTICAL);
-        bottomPanel.setBackgroundColor(0xE0000000);
-        FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(172));
-        bottomLp.gravity = Gravity.BOTTOM;
-        root.addView(bottomPanel, bottomLp);
+        root.addView(buildTopBar(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.TOP));
 
-        // Brush size slider
-        bottomPanel.addView(createSliderRow("Size", 100, 20, (progress) -> {
-            currentSize = Math.max(2, progress);
-            paintView.setBrushSize(currentSize);
-        }));
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Ui.PANEL);
+        root.addView(panel, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, panelHeight, Gravity.BOTTOM));
 
-        // Brush opacity slider
-        bottomPanel.addView(createSliderRow("Opacity", 100, 85, (progress) -> {
-            float alpha = Math.max(0.05f, progress / 100f);
-            paintView.setBrushAlpha(alpha);
-        }));
+        // Brush size and colors
+        LinearLayout sizeRow = new LinearLayout(this);
+        sizeRow.setGravity(Gravity.CENTER_VERTICAL);
+        sizeRow.setPadding(dp(12), 0, dp(12), 0);
+        TextView sizeLabel = new TextView(this);
+        sizeLabel.setText("Size");
+        sizeLabel.setTextColor(Color.WHITE);
+        sizeRow.addView(sizeLabel);
+        sizeBar = new SeekBar(this);
+        sizeBar.setMax(60);
+        sizeBar.setProgress(8);
+        sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                paintView.setBrushSize(dp(Math.max(1, p)));
+            }
 
-        // Color row with eraser
-        LinearLayout colorRow = new LinearLayout(this);
-        colorRow.setOrientation(LinearLayout.HORIZONTAL);
-        colorRow.setGravity(Gravity.CENTER);
-        colorRow.setPadding(dp(8), dp(4), dp(8), dp(4));
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
 
-        // Eraser icon button
-        eraserBtn = new ImageView(this);
-        eraserBtn.setScaleType(ImageView.ScaleType.CENTER);
-        eraserBtn.setImageResource(R.drawable.ic_paint_eraser);
-        eraserBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        GradientDrawable eraserBg = new GradientDrawable();
-        eraserBg.setCornerRadius(dp(6));
-        eraserBg.setColor(0x18FFFFFF);
-        eraserBtn.setBackground(eraserBg);
-        eraserBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
-        eraserBtn.setOnClickListener(v -> {
-            isEraser = !isEraser;
-            paintView.setEraser(isEraser);
-            eraserBtn.setColorFilter(isEraser ? 0xFF4FC3F7 : Color.WHITE, PorterDuff.Mode.SRC_IN);
-            if (isEraser) {
-                clearSwatchSelection();
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
             }
         });
-        LinearLayout.LayoutParams eraserLp = new LinearLayout.LayoutParams(dp(36), dp(36));
-        eraserLp.setMargins(dp(4), 0, dp(8), 0);
-        colorRow.addView(eraserBtn, eraserLp);
+        sizeRow.addView(sizeBar, new LinearLayout.LayoutParams(0, dp(40), 1));
+        panel.addView(sizeRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
 
-        // Color swatches
-        for (int i = 0; i < COLORS.length; i++) {
-            final int color = COLORS[i];
-            View swatch = new View(this);
-            swatch.setTag(color);
-            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-            swatchLp.setMargins(dp(3), 0, dp(3), 0);
-            updateSwatchDrawable(swatch, color, false);
-            swatch.setOnClickListener(v -> {
-                currentColor = color;
-                paintView.setBrushColor(color);
-                isEraser = false;
-                paintView.setEraser(false);
-                eraserBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-                setSelectedSwatch(v, color);
-            });
-            colorRow.addView(swatch, swatchLp);
+        colorRow = new LinearLayout(this);
+        colorRow.setGravity(Gravity.CENTER_VERTICAL);
+        colorRow.setPadding(dp(8), 0, dp(8), 0);
+        for (int c : ColorPicker.PALETTE) addSwatch(c);
+        TextView custom = Ui.textButton(this, "+");
+        custom.setContentDescription("Pick a color");
+        custom.setOnClickListener(v -> ColorPicker.show(this, paintView.getBrushColor(), this::setColor));
+        colorRow.addView(custom);
+        panel.addView(scroll(colorRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
 
-            // Select RED by default
-            if (i == 0) {
-                setSelectedSwatch(swatch, color);
-            }
+        optionRow = new LinearLayout(this);
+        optionRow.setGravity(Gravity.CENTER_VERTICAL);
+        optionRow.setPadding(dp(4), 0, dp(4), 0);
+        panel.addView(scroll(optionRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+
+        toolRow = new LinearLayout(this);
+        toolRow.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < BRUSH_NAMES.length; i++) {
+            final int index = i;
+            toolButtons[i] = toolButton(BRUSH_NAMES[i], v -> selectBrush(index));
         }
-        bottomPanel.addView(colorRow);
-
-        // Action row
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setGravity(Gravity.CENTER);
-        actionRow.setPadding(dp(8), dp(4), dp(8), dp(8));
-
-        TextView cancelBtn = createButton("Cancel");
-        cancelBtn.setOnClickListener(v -> {
-            setResult(RESULT_CANCELED);
-            finish();
-        });
-        actionRow.addView(cancelBtn);
-
-        addSpacer(actionRow);
-
-        // Undo icon button
-        undoBtn = new ImageView(this);
-        undoBtn.setScaleType(ImageView.ScaleType.CENTER);
-        undoBtn.setImageResource(R.drawable.ic_undo);
-        undoBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        undoBtn.setAlpha(0.4f);
-        GradientDrawable undoBg = new GradientDrawable();
-        undoBg.setCornerRadius(dp(6));
-        undoBg.setColor(0x18FFFFFF);
-        undoBtn.setBackground(undoBg);
-        undoBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
-        undoBtn.setOnClickListener(v -> {
-            paintView.undo();
-            updateUndoRedoState();
-        });
-        actionRow.addView(undoBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        addSpacer(actionRow);
-
-        // Redo icon button
-        redoBtn = new ImageView(this);
-        redoBtn.setScaleType(ImageView.ScaleType.CENTER);
-        redoBtn.setImageResource(R.drawable.ic_redo);
-        redoBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        redoBtn.setAlpha(0.4f);
-        GradientDrawable redoBg = new GradientDrawable();
-        redoBg.setCornerRadius(dp(6));
-        redoBg.setColor(0x18FFFFFF);
-        redoBtn.setBackground(redoBg);
-        redoBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
-        redoBtn.setOnClickListener(v -> {
-            paintView.redo();
-            updateUndoRedoState();
-        });
-        actionRow.addView(redoBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        addSpacer(actionRow);
-
-        TextView doneBtn = createButton("Done");
-        doneBtn.setTextColor(0xFF4FC3F7);
-        doneBtn.setOnClickListener(v -> applyPaint());
-        actionRow.addView(doneBtn);
-
-        bottomPanel.addView(actionRow);
-
-        // Update undo/redo state after each stroke
-        paintView.setListener(this::updateUndoRedoState);
+        int s = BRUSH_NAMES.length;
+        toolButtons[s] = toolButton("Shape", v -> selectShapeTool());
+        toolButtons[s + 1] = toolButton("Text", v -> addText());
+        toolButtons[s + 2] = toolButton("Sticker", v -> StickerPicker.show(this, this::addSticker));
+        panel.addView(scroll(toolRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
 
         setContentView(root);
+        Ui.padForSystemBars(root);
 
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(0, 0, 0, systemBars.bottom);
-            return insets;
+        selectBrush(0);
+        onHistoryChanged();
+    }
+
+    private View buildTopBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Ui.PANEL);
+        bar.setPadding(dp(4), 0, dp(4), 0);
+
+        TextView cancel = Ui.textButton(this, "Cancel");
+        cancel.setOnClickListener(v -> confirmCancel());
+        bar.addView(cancel);
+        Ui.addSpacer(bar);
+
+        undoBtn = Ui.iconButton(this, R.drawable.ic_undo);
+        undoBtn.setContentDescription("Undo");
+        undoBtn.setOnClickListener(v -> paintView.undo());
+        bar.addView(undoBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        redoBtn = Ui.iconButton(this, R.drawable.ic_redo);
+        redoBtn.setContentDescription("Redo");
+        redoBtn.setOnClickListener(v -> paintView.redo());
+        bar.addView(redoBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        TextView clear = Ui.textButton(this, "Clear");
+        clear.setOnClickListener(v -> {
+            if (!paintView.canUndo()) return;
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setMessage("Remove everything you drew in this session?")
+                    .setPositiveButton("Clear", (d, w) -> paintView.clearAll())
+                    .setNegativeButton("Keep", null)
+                    .show();
         });
+        bar.addView(clear);
+        Ui.addSpacer(bar);
 
-        loadImage();
+        TextView done = Ui.textButton(this, "Done");
+        done.setTextColor(Ui.ACCENT);
+        done.setOnClickListener(v -> applyDrawing());
+        bar.addView(done);
+        return bar;
     }
 
-    private interface SliderCallback {
-        void onChanged(int progress);
+    // ------------------------------------------------------------- tools
+
+    private TextView toolButton(String name, View.OnClickListener l) {
+        TextView tv = Ui.textButton(this, name);
+        tv.setOnClickListener(l);
+        toolRow.addView(tv);
+        return tv;
     }
 
-    private LinearLayout createSliderRow(String label, int max, int initial, SliderCallback callback) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(2), dp(16), dp(2));
+    private void highlightTool(int index) {
+        selectedTool = index;
+        for (int i = 0; i < toolButtons.length; i++) {
+            toolButtons[i].setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+        }
+    }
 
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextColor(0xAAFFFFFF);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tv.setWidth(dp(48));
-        row.addView(tv);
+    private void selectBrush(int index) {
+        paintView.select(null);
+        paintView.setBrush(BRUSHES[index]);
+        highlightTool(index);
+        optionRow.removeAllViews();
+        colorRow.setAlpha(BRUSHES[index] == DrawOp.Stroke.ERASER ? 0.3f : 1f);
+    }
 
-        SeekBar slider = new SeekBar(this);
-        slider.setMax(max);
-        slider.setProgress(initial);
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser) callback.onChanged(progress);
-            }
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {}
+    private void selectShapeTool() {
+        paintView.select(null);
+        paintView.setShape(shapeType, shapeFilled);
+        highlightTool(BRUSH_NAMES.length);
+        colorRow.setAlpha(1f);
+        showShapeOptions();
+    }
+
+    private void showShapeOptions() {
+        optionRow.removeAllViews();
+        for (int i = 0; i < SHAPE_NAMES.length; i++) {
+            final int type = i;
+            addOption(SHAPE_NAMES[i], i == shapeType, v -> {
+                shapeType = type;
+                paintView.setShape(shapeType, shapeFilled);
+                showShapeOptions();
+            });
+        }
+        addOption(shapeFilled ? "Filled" : "Outline", shapeFilled, v -> {
+            shapeFilled = !shapeFilled;
+            paintView.setShape(shapeType, shapeFilled);
+            showShapeOptions();
         });
-        LinearLayout.LayoutParams sliderLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        row.addView(slider, sliderLp);
-        return row;
     }
 
-    private void setSelectedSwatch(View swatch, int color) {
-        if (selectedSwatch != null) {
-            int prevColor = (int) selectedSwatch.getTag();
-            updateSwatchDrawable(selectedSwatch, prevColor, false);
-        }
-        updateSwatchDrawable(swatch, color, true);
-        selectedSwatch = swatch;
+    private void addOption(String name, boolean active, View.OnClickListener l) {
+        TextView tv = Ui.textButton(this, name);
+        tv.setTextColor(active ? Ui.ACCENT : 0xCCFFFFFF);
+        tv.setOnClickListener(l);
+        optionRow.addView(tv);
     }
 
-    private void clearSwatchSelection() {
-        if (selectedSwatch != null) {
-            int prevColor = (int) selectedSwatch.getTag();
-            updateSwatchDrawable(selectedSwatch, prevColor, false);
-            selectedSwatch = null;
-        }
+    private void addSwatch(int color) {
+        View sw = new View(this);
+        sw.setBackground(Ui.circle(color, 0x80FFFFFF, dp(1)));
+        sw.setOnClickListener(v -> setColor(color));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(26), dp(26));
+        lp.leftMargin = dp(5);
+        lp.rightMargin = dp(5);
+        colorRow.addView(sw, lp);
     }
 
-    private void updateSwatchDrawable(View swatch, int color, boolean selected) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(color);
-        gd.setCornerRadius(dp(4));
-        if (selected) {
-            gd.setStroke(dp(2), Color.WHITE);
-        }
-        swatch.setBackground(gd);
-    }
-
-    private void updateUndoRedoState() {
-        if (undoBtn != null) {
-            undoBtn.setAlpha(paintView.canUndo() ? 1.0f : 0.4f);
-        }
-        if (redoBtn != null) {
-            redoBtn.setAlpha(paintView.canRedo() ? 1.0f : 0.4f);
+    private void setColor(int color) {
+        paintView.setBrushColor(color);
+        if (paintView.getBrush() == DrawOp.Stroke.ERASER && paintView.getSelected() == null
+                && selectedTool < BRUSH_NAMES.length) {
+            selectBrush(0);
         }
     }
 
-    private void loadImage() {
-        Uri imageUri = getIntent().getParcelableExtra(EXTRA_IMAGE_URI);
-        if (imageUri == null) { finish(); return; }
+    // ---------------------------------------------------------- entities
 
-        sourceBitmap = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), imageUri);
-        if (sourceBitmap != null) {
-            backgroundView.setImageBitmap(sourceBitmap);
+    private void addText() {
+        editText(null);
+    }
+
+    private void editText(DrawOp.Text existing) {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setMinLines(2);
+        if (existing != null) {
+            input.setText(existing.text);
+            input.setSelection(existing.text.length());
+        }
+        FrameLayout box = new FrameLayout(this);
+        int pad = dp(20);
+        box.setPadding(pad, dp(8), pad, 0);
+        box.addView(input);
+
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(existing == null ? "Add text" : "Edit text")
+                .setView(box)
+                .setPositiveButton("Done", (d, w) -> {
+                    String text = input.getText().toString();
+                    if (existing != null) {
+                        if (text.trim().isEmpty()) {
+                            paintView.deleteSelected();
+                        } else {
+                            existing.text = text;
+                            paintView.entityChanged();
+                        }
+                        return;
+                    }
+                    if (text.trim().isEmpty()) return;
+                    DrawOp.Text t = new DrawOp.Text();
+                    t.text = text;
+                    t.color = paintView.getBrushColor();
+                    t.style = textStyle;
+                    t.font = textFont;
+                    paintView.addEntity(t);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        input.requestFocus();
+    }
+
+    private void addSticker(String emoji) {
+        DrawOp.Sticker s = new DrawOp.Sticker();
+        s.emoji = emoji;
+        s.color = Color.WHITE;
+        paintView.addEntity(s);
+    }
+
+    private void showEntityOptions(DrawOp.Entity e) {
+        optionRow.removeAllViews();
+        if (e instanceof DrawOp.Text) {
+            DrawOp.Text t = (DrawOp.Text) e;
+            addOption("Edit", false, v -> editText(t));
+            addOption(TEXT_STYLES[t.style], true, v -> {
+                t.style = (t.style + 1) % TEXT_STYLES.length;
+                textStyle = t.style;
+                paintView.entityChanged();
+                showEntityOptions(t);
+            });
+            addOption(FONTS[t.font], true, v -> {
+                t.font = (t.font + 1) % FONTS.length;
+                textFont = t.font;
+                paintView.entityChanged();
+                showEntityOptions(t);
+            });
+            addOption(ALIGN[t.align + 1], true, v -> {
+                t.align = t.align >= 1 ? -1 : t.align + 1;
+                paintView.entityChanged();
+                showEntityOptions(t);
+            });
         } else {
-            Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
-            finish();
+            addOption("Mirror", e.mirrored, v -> {
+                e.mirrored = !e.mirrored;
+                paintView.entityChanged();
+                showEntityOptions(e);
+            });
+        }
+        addOption("Delete", false, v -> paintView.deleteSelected());
+    }
+
+    // ---------------------------------------------------------- listener
+
+    @Override
+    public void onHistoryChanged() {
+        undoBtn.setEnabled(paintView.canUndo());
+        undoBtn.setAlpha(paintView.canUndo() ? 1f : 0.35f);
+        redoBtn.setEnabled(paintView.canRedo());
+        redoBtn.setAlpha(paintView.canRedo() ? 1f : 0.35f);
+    }
+
+    @Override
+    public void onSelectionChanged(DrawOp.Entity selected) {
+        if (selected != null) {
+            colorRow.setAlpha(selected instanceof DrawOp.Text ? 1f : 0.3f);
+            showEntityOptions(selected);
+        } else if (selectedTool == BRUSH_NAMES.length) {
+            showShapeOptions();
+        } else if (selectedTool < BRUSH_NAMES.length) {
+            selectBrush(selectedTool);
+        } else {
+            optionRow.removeAllViews();
+            colorRow.setAlpha(1f);
         }
     }
 
     @Override
+    public void onEntityTapped(DrawOp.Entity entity) {
+        if (entity instanceof DrawOp.Text) editText((DrawOp.Text) entity);
+    }
+
+    // ------------------------------------------------------------- finish
+
+    @Override
     public void onBackPressed() {
-        if (paintView != null && paintView.canUndo()) {
-            applyPaint();
-        } else {
+        confirmCancel();
+    }
+
+    private void confirmCancel() {
+        if (!paintView.hasChanges()) {
             setResult(RESULT_CANCELED);
-            super.onBackPressed();
-        }
-    }
-
-    private void applyPaint() {
-        if (sourceBitmap == null || paintView == null) return;
-
-        Bitmap paintLayer = paintView.getResult();
-        Bitmap result = Bitmap.createBitmap(sourceBitmap.getWidth(), sourceBitmap.getHeight(), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(result);
-        canvas.drawBitmap(sourceBitmap, 0, 0, null);
-
-        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-        float scaleX = (float) sourceBitmap.getWidth() / paintLayer.getWidth();
-        float scaleY = (float) sourceBitmap.getHeight() / paintLayer.getHeight();
-        android.graphics.Matrix m = new android.graphics.Matrix();
-        m.setScale(scaleX, scaleY);
-        canvas.drawBitmap(paintLayer, m, p);
-        paintLayer.recycle();
-
-        try {
-            java.io.File cacheFile = new java.io.File(getCacheDir(), "painted_" + System.currentTimeMillis() + ".jpg");
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(cacheFile);
-            result.compress(Bitmap.CompressFormat.JPEG, 95, fos);
-            fos.close();
-            result.recycle();
-
-            Intent data = new Intent();
-            data.putExtra(EXTRA_RESULT_PATH, cacheFile.getAbsolutePath());
-            setResult(RESULT_OK, data);
             finish();
-        } catch (Exception e) {
-            Toast.makeText(this, "Failed to save: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            return;
         }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("Discard your drawing?")
+                .setPositiveButton("Discard", (d, w) -> {
+                    setResult(RESULT_CANCELED);
+                    finish();
+                })
+                .setNegativeButton("Keep editing", null)
+                .show();
     }
 
-    private TextView createButton(String text) {
-        TextView btn = new TextView(this);
-        btn.setText(text);
-        btn.setTextColor(Color.WHITE);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        btn.setPadding(dp(16), dp(8), dp(16), dp(8));
-        btn.setGravity(Gravity.CENTER);
-        return btn;
-    }
-
-    private void addSpacer(LinearLayout row) {
-        View spacer = new View(this);
-        row.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-    }
-
-    private int dp(float value) {
-        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
-                getResources().getDisplayMetrics());
+    private void applyDrawing() {
+        if (!paintView.hasChanges()) {
+            setResult(RESULT_CANCELED);
+            finish();
+            return;
+        }
+        try {
+            paintView.select(null);
+            Bitmap layer = paintView.getResult();
+            session.setOverlay(layer);
+            session.dirty = true;
+            setResult(RESULT_OK);
+            finish();
+        } catch (OutOfMemoryError e) {
+            Toast.makeText(this, "Not enough memory to save the drawing", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (paintView != null) paintView.recycle();
-        if (sourceBitmap != null) sourceBitmap.recycle();
+        if (paintView != null && isFinishing()) paintView.recycle();
+    }
+
+    private HorizontalScrollView scroll(View content) {
+        HorizontalScrollView sv = new HorizontalScrollView(this);
+        sv.setHorizontalScrollBarEnabled(false);
+        sv.addView(content);
+        return sv;
+    }
+
+    private int dp(float v) {
+        return Ui.dp(this, v);
     }
 }

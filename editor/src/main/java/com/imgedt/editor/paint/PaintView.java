@@ -4,10 +4,11 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
+import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
+import android.graphics.RectF;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
@@ -16,261 +17,506 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Canvas-based painting view with brush stamp rendering.
- * Uses Bitmap/Canvas for simplicity and reliability, with stamp-based rendering
- * that follows Telegram's approach (stamps along path at intervals).
+ * Shows the photo and lets the user draw on it: brushes, shapes, text and
+ * stickers. Everything is kept as {@link DrawOp}s in photo coordinates and only
+ * turned into pixels at full size in {@link #getResult()}.
  */
 public class PaintView extends View {
 
     public interface Listener {
-        void onStrokeCompleted();
+        /** Undo or redo availability may have changed. */
+        void onHistoryChanged();
+
+        /** An entity was selected, or the selection was cleared (null). */
+        void onSelectionChanged(DrawOp.Entity selected);
+
+        /** The already selected entity was tapped again. */
+        void onEntityTapped(DrawOp.Entity entity);
     }
 
-    private Bitmap canvasBitmap;
-    private Bitmap paintBitmap; // Temporary for current stroke
-    private Canvas paintCanvas;
-    private Canvas canvasCanvas;
-
-    // Temp bitmap for compositing eraser preview in onDraw
-    private Bitmap displayBitmap;
-    private Canvas displayCanvas;
-
-    private final Paint brushPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint displayPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final Paint eraserMaskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint clearPaint = new Paint();
-    private final Paint eraserDisplayPaint = new Paint();
-
-    private int brushColor = Color.RED;
-    private float brushSize = 20f;
-    private float brushAlpha = 0.85f;
-    private boolean isEraser = false;
-
-    private float lastX, lastY;
-    private boolean isDrawing = false;
-
-    private final List<Bitmap> undoStack = new ArrayList<>();
-    private final List<Bitmap> redoStack = new ArrayList<>();
-    private static final int MAX_UNDO = 20;
+    public static final int TOOL_BRUSH = 0;
+    public static final int TOOL_SHAPE = 1;
 
     private Listener listener;
+    private int photoWidth, photoHeight;
+    private Bitmap background;      // photo with adjustments, any size, same aspect
+    private Bitmap existingOverlay; // drawings made earlier, full photo size
+
+    private final List<DrawOp> ops = new ArrayList<>();
+    private final List<DrawOp> redo = new ArrayList<>();
+
+    private int tool = TOOL_BRUSH;
+    private int brush = DrawOp.Stroke.PEN;
+    private int shapeType = DrawOp.Shape.RECTANGLE;
+    private boolean shapeFilled = false;
+    private int color = Color.WHITE;
+    private float brushSizePx; // on screen
+
+    private final Matrix photoToView = new Matrix();
+    private final Matrix viewToPhoto = new Matrix();
+    private float viewScale = 1f;
+    private final RectF photoRect = new RectF();
+
+    private Bitmap cache;
+    private boolean cacheDirty = true;
+
+    private DrawOp current;
+    private DrawOp.Entity selected;
+    private boolean movingEntity;
+    private boolean movedSinceDown;
+    private float lastX, lastY;
+    private float startDist, startAngle, startSize, startRotation;
+    private boolean twoFinger;
+
+    private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public PaintView(Context context) {
         super(context);
-
-        brushPaint.setStyle(Paint.Style.FILL);
-        eraserMaskPaint.setStyle(Paint.Style.FILL);
-        eraserMaskPaint.setColor(Color.WHITE);
-        clearPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-        eraserDisplayPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+        brushSizePx = dp(8);
+        framePaint.setStyle(Paint.Style.STROKE);
+        framePaint.setColor(Color.WHITE);
+        framePaint.setStrokeWidth(dp(1.5f));
+        framePaint.setPathEffect(new DashPathEffect(new float[]{dp(6), dp(4)}, 0));
+        framePaint.setShadowLayer(dp(2), 0, 0, 0x80000000);
+        if (Build.VERSION.SDK_INT < 28) {
+            // Blur (neon glow) and shadows need software drawing on older versions
+            setLayerType(LAYER_TYPE_SOFTWARE, null);
+        }
     }
 
     public void setListener(Listener listener) {
         this.listener = listener;
     }
 
+    /** Sets up an empty drawing area of the given photo size. */
     public void init(int width, int height) {
-        canvasBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        canvasCanvas = new Canvas(canvasBitmap);
-        paintBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        paintCanvas = new Canvas(paintBitmap);
-    }
-
-    public void setBrushColor(int color) {
-        this.brushColor = color;
-    }
-
-    public void setBrushSize(float size) {
-        this.brushSize = size;
-    }
-
-    public void setBrushAlpha(float alpha) {
-        this.brushAlpha = alpha;
-    }
-
-    public void setEraser(boolean eraser) {
-        this.isEraser = eraser;
-    }
-
-    public boolean canUndo() {
-        return !undoStack.isEmpty();
-    }
-
-    public boolean canRedo() {
-        return !redoStack.isEmpty();
-    }
-
-    public void undo() {
-        if (undoStack.isEmpty()) return;
-        // Push current state to redo stack
-        redoStack.add(Bitmap.createBitmap(canvasBitmap));
-        Bitmap prev = undoStack.remove(undoStack.size() - 1);
-        canvasBitmap.recycle();
-        canvasBitmap = prev;
-        canvasCanvas = new Canvas(canvasBitmap);
-        invalidate();
-    }
-
-    public void redo() {
-        if (redoStack.isEmpty()) return;
-        // Push current state to undo stack
-        undoStack.add(Bitmap.createBitmap(canvasBitmap));
-        Bitmap next = redoStack.remove(redoStack.size() - 1);
-        canvasBitmap.recycle();
-        canvasBitmap = next;
-        canvasCanvas = new Canvas(canvasBitmap);
-        invalidate();
+        setPhoto(width, height, null, null);
     }
 
     /**
-     * Get the painting result as a bitmap with transparency.
+     * @param background      photo shown under the drawing (any size, same aspect), may be null
+     * @param existingOverlay drawings made earlier at full size, may be null
+     */
+    public void setPhoto(int width, int height, Bitmap background, Bitmap existingOverlay) {
+        photoWidth = width;
+        photoHeight = height;
+        this.background = background;
+        this.existingOverlay = existingOverlay;
+        ops.clear();
+        redo.clear();
+        selected = null;
+        updateMatrix();
+        cacheDirty = true;
+        invalidate();
+    }
+
+    // -------------------------------------------------------------- settings
+
+    public void setTool(int tool) {
+        this.tool = tool;
+    }
+
+    public void setBrush(int brush) {
+        this.brush = brush;
+        this.tool = TOOL_BRUSH;
+    }
+
+    public void setShape(int type, boolean filled) {
+        this.shapeType = type;
+        this.shapeFilled = filled;
+        this.tool = TOOL_SHAPE;
+    }
+
+    public int getBrush() {
+        return brush;
+    }
+
+    public void setBrushColor(int color) {
+        this.color = color;
+        if (selected != null) {
+            selected.color = color;
+            invalidate();
+        }
+    }
+
+    public int getBrushColor() {
+        return color;
+    }
+
+    /** Brush width in screen pixels. */
+    public void setBrushSize(float size) {
+        this.brushSizePx = size;
+    }
+
+    /** Kept for older callers: scales the color's alpha. */
+    public void setBrushAlpha(float alpha) {
+        color = Color.argb(Math.round(255 * Math.max(0, Math.min(1, alpha))),
+                Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    public void setEraser(boolean eraser) {
+        setBrush(eraser ? DrawOp.Stroke.ERASER : DrawOp.Stroke.PEN);
+    }
+
+    // ---------------------------------------------------------------- history
+
+    public boolean canUndo() {
+        return !ops.isEmpty();
+    }
+
+    public boolean canRedo() {
+        return !redo.isEmpty();
+    }
+
+    public boolean hasChanges() {
+        return !ops.isEmpty();
+    }
+
+    public void undo() {
+        if (ops.isEmpty()) return;
+        DrawOp op = ops.remove(ops.size() - 1);
+        redo.add(op);
+        if (op == selected) select(null);
+        changed();
+    }
+
+    public void redo() {
+        if (redo.isEmpty()) return;
+        ops.add(redo.remove(redo.size() - 1));
+        changed();
+    }
+
+    public void clearAll() {
+        if (ops.isEmpty()) return;
+        ops.clear();
+        redo.clear();
+        select(null);
+        changed();
+    }
+
+    private void changed() {
+        cacheDirty = true;
+        invalidate();
+        if (listener != null) listener.onHistoryChanged();
+    }
+
+    // --------------------------------------------------------------- entities
+
+    /** Adds an entity at the center of the visible photo and selects it. */
+    public void addEntity(DrawOp.Entity e) {
+        e.cx = photoWidth / 2f;
+        e.cy = photoHeight / 2f;
+        if (e.size <= 0) e.size = Math.min(photoWidth, photoHeight) / 8f;
+        ops.add(e);
+        redo.clear();
+        select(e);
+        changed();
+    }
+
+    public DrawOp.Entity getSelected() {
+        return selected;
+    }
+
+    public void deleteSelected() {
+        if (selected == null) return;
+        ops.remove(selected);
+        redo.clear();
+        select(null);
+        changed();
+    }
+
+    public void select(DrawOp.Entity e) {
+        if (selected == e) return;
+        selected = e;
+        invalidate();
+        if (listener != null) listener.onSelectionChanged(e);
+    }
+
+    public void entityChanged() {
+        invalidate();
+    }
+
+    // ----------------------------------------------------------------- output
+
+    /**
+     * Renders everything drawn (including earlier drawings) at full photo size,
+     * on a transparent bitmap. Returns null before {@link #setPhoto} or {@link #init}.
      */
     public Bitmap getResult() {
-        return Bitmap.createBitmap(canvasBitmap);
+        if (photoWidth <= 0 || photoHeight <= 0) return null;
+        Bitmap out = Bitmap.createBitmap(photoWidth, photoHeight, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        if (existingOverlay != null) {
+            c.drawBitmap(existingOverlay, null, new RectF(0, 0, photoWidth, photoHeight), bitmapPaint);
+        }
+        drawLines(c, 1f);
+        drawEntities(c);
+        return out;
     }
+
+    public void recycle() {
+        ops.clear();
+        redo.clear();
+        if (cache != null) cache.recycle();
+        cache = null;
+    }
+
+    // ---------------------------------------------------------------- drawing
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (canvasBitmap == null && w > 0 && h > 0) {
-            init(w, h);
+        updateMatrix();
+        if (cache != null) cache.recycle();
+        cache = null;
+        cacheDirty = true;
+    }
+
+    private void updateMatrix() {
+        int vw = getWidth(), vh = getHeight();
+        photoToView.reset();
+        if (vw <= 0 || vh <= 0 || photoWidth <= 0 || photoHeight <= 0) return;
+        viewScale = Math.min((float) vw / photoWidth, (float) vh / photoHeight);
+        float dx = (vw - photoWidth * viewScale) / 2f;
+        float dy = (vh - photoHeight * viewScale) / 2f;
+        photoToView.setScale(viewScale, viewScale);
+        photoToView.postTranslate(dx, dy);
+        photoToView.invert(viewToPhoto);
+        photoRect.set(dx, dy, dx + photoWidth * viewScale, dy + photoHeight * viewScale);
+    }
+
+    private void drawLines(Canvas c, float deviceScale) {
+        for (DrawOp op : ops) {
+            if (!(op instanceof DrawOp.Entity)) OverlayPainter.draw(c, op, deviceScale);
         }
+    }
+
+    private void drawEntities(Canvas c) {
+        for (DrawOp op : ops) {
+            if (op instanceof DrawOp.Entity) OverlayPainter.draw(c, op, 1f);
+        }
+    }
+
+    private void rebuildCache() {
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        if (cache == null) cache = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        cache.eraseColor(Color.TRANSPARENT);
+        Canvas c = new Canvas(cache);
+        c.clipRect(photoRect);
+        if (existingOverlay != null) c.drawBitmap(existingOverlay, null, photoRect, bitmapPaint);
+        c.concat(photoToView);
+        drawLines(c, viewScale);
+        cacheDirty = false;
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (canvasBitmap == null) return;
+        if (photoWidth <= 0) return;
+        if (background != null) canvas.drawBitmap(background, null, photoRect, bitmapPaint);
+        if (cacheDirty) rebuildCache();
 
-        if (isDrawing && isEraser && paintBitmap != null) {
-            // Show eraser effect live by compositing with DST_OUT into temp bitmap
-            ensureDisplayBitmap();
-            displayCanvas.drawColor(0, PorterDuff.Mode.CLEAR);
-            displayCanvas.drawBitmap(canvasBitmap, 0, 0, null);
-            displayCanvas.drawBitmap(paintBitmap, 0, 0, eraserDisplayPaint);
-            canvas.drawBitmap(displayBitmap, 0, 0, displayPaint);
-        } else {
-            canvas.drawBitmap(canvasBitmap, 0, 0, displayPaint);
-            if (isDrawing && paintBitmap != null) {
-                canvas.drawBitmap(paintBitmap, 0, 0, displayPaint);
-            }
+        boolean liveEraser = current instanceof DrawOp.Stroke
+                && ((DrawOp.Stroke) current).brush == DrawOp.Stroke.ERASER;
+        if (liveEraser && cache != null) {
+            // Erase straight into the cache so the photo underneath shows through
+            Canvas c = new Canvas(cache);
+            c.clipRect(photoRect);
+            c.concat(photoToView);
+            OverlayPainter.draw(c, current, viewScale);
         }
+        if (cache != null) canvas.drawBitmap(cache, 0, 0, null);
+
+        canvas.save();
+        canvas.clipRect(photoRect);
+        canvas.concat(photoToView);
+        if (current != null && !liveEraser) OverlayPainter.draw(canvas, current, viewScale);
+        drawEntities(canvas);
+        canvas.restore();
+
+        if (selected != null) drawSelectionFrame(canvas, selected);
     }
 
-    private void ensureDisplayBitmap() {
-        if (displayBitmap == null
-                || displayBitmap.getWidth() != canvasBitmap.getWidth()
-                || displayBitmap.getHeight() != canvasBitmap.getHeight()) {
-            if (displayBitmap != null) displayBitmap.recycle();
-            displayBitmap = Bitmap.createBitmap(
-                    canvasBitmap.getWidth(), canvasBitmap.getHeight(), Bitmap.Config.ARGB_8888);
-            displayCanvas = new Canvas(displayBitmap);
+    private void drawSelectionFrame(Canvas canvas, DrawOp.Entity e) {
+        float[] size = OverlayPainter.measure(e);
+        float pad = dp(6) / viewScale;
+        canvas.save();
+        canvas.concat(photoToView);
+        canvas.translate(e.cx, e.cy);
+        canvas.rotate(e.rotation);
+        framePaint.setStrokeWidth(dp(1.5f) / viewScale);
+        canvas.drawRect(-size[0] / 2 - pad, -size[1] / 2 - pad, size[0] / 2 + pad, size[1] / 2 + pad, framePaint);
+        canvas.restore();
+    }
+
+    // ----------------------------------------------------------------- touch
+
+    private float[] toPhoto(float x, float y) {
+        float[] p = {x, y};
+        viewToPhoto.mapPoints(p);
+        return p;
+    }
+
+    private DrawOp.Entity entityAt(float px, float py) {
+        float slop = dp(12) / viewScale;
+        for (int i = ops.size() - 1; i >= 0; i--) {
+            DrawOp op = ops.get(i);
+            if (op instanceof DrawOp.Entity && OverlayPainter.hitTest((DrawOp.Entity) op, px, py, slop)) {
+                return (DrawOp.Entity) op;
+            }
         }
+        return null;
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (canvasBitmap == null) return false;
+        if (photoWidth <= 0) return false;
+        int action = event.getActionMasked();
+        float[] p = toPhoto(event.getX(), event.getY());
 
-        float x = event.getX();
-        float y = event.getY();
-
-        switch (event.getAction()) {
-            case MotionEvent.ACTION_DOWN:
-                saveUndoState();
-                isDrawing = true;
-                lastX = x;
-                lastY = y;
-                // Clear paint layer
-                paintCanvas.drawColor(0, PorterDuff.Mode.CLEAR);
-                // Draw initial stamp
-                drawStamp(paintCanvas, x, y);
-                invalidate();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN: {
+                movedSinceDown = false;
+                twoFinger = false;
+                DrawOp.Entity hit = entityAt(p[0], p[1]);
+                if (hit != null) {
+                    boolean wasSelected = hit == selected;
+                    select(hit);
+                    movingEntity = true;
+                    movedSinceDown = !wasSelected; // a first tap only selects
+                    lastX = p[0];
+                    lastY = p[1];
+                    return true;
+                }
+                movingEntity = false;
+                if (selected != null) {
+                    select(null);
+                    return true;
+                }
+                startDrawing(p[0], p[1]);
                 return true;
-
+            }
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (event.getPointerCount() == 2) {
+                    if (current != null) {
+                        current = null; // a second finger cancels the stroke
+                        invalidate();
+                    }
+                    if (selected != null) {
+                        twoFinger = true;
+                        movingEntity = true;
+                        startDist = pointerDistance(event);
+                        startAngle = pointerAngle(event);
+                        startSize = selected.size;
+                        startRotation = selected.rotation;
+                    }
+                }
+                return true;
             case MotionEvent.ACTION_MOVE:
-                if (!isDrawing) return false;
-                drawStrokeBetween(lastX, lastY, x, y);
-                lastX = x;
-                lastY = y;
-                invalidate();
+                if (movingEntity && selected != null) {
+                    if (twoFinger && event.getPointerCount() >= 2) {
+                        float d = pointerDistance(event);
+                        if (startDist > 0) {
+                            float maxSize = Math.max(photoWidth, photoHeight);
+                            selected.size = Math.max(8f, Math.min(maxSize, startSize * d / startDist));
+                        }
+                        selected.rotation = startRotation + (pointerAngle(event) - startAngle);
+                    } else if (!twoFinger) {
+                        selected.cx += p[0] - lastX;
+                        selected.cy += p[1] - lastY;
+                        lastX = p[0];
+                        lastY = p[1];
+                    }
+                    movedSinceDown = true;
+                    invalidate();
+                } else if (current != null) {
+                    for (int h = 0; h < event.getHistorySize(); h++) {
+                        float[] hp = toPhoto(event.getHistoricalX(h), event.getHistoricalY(h));
+                        continueDrawing(hp[0], hp[1]);
+                    }
+                    continueDrawing(p[0], p[1]);
+                    invalidate();
+                }
                 return true;
-
+            case MotionEvent.ACTION_POINTER_UP:
+                if (twoFinger && event.getPointerCount() <= 2) {
+                    twoFinger = false;
+                    movingEntity = false;
+                }
+                return true;
             case MotionEvent.ACTION_UP:
+                if (movingEntity && selected != null && !movedSinceDown && listener != null) {
+                    listener.onEntityTapped(selected);
+                }
+                movingEntity = false;
+                twoFinger = false;
+                finishDrawing();
+                return true;
             case MotionEvent.ACTION_CANCEL:
-                if (!isDrawing) return false;
-                isDrawing = false;
-                // Commit stroke to canvas
-                commitStroke();
+                movingEntity = false;
+                twoFinger = false;
+                current = null;
+                cacheDirty = true;
                 invalidate();
-                if (listener != null) listener.onStrokeCompleted();
                 return true;
         }
-        return false;
+        return super.onTouchEvent(event);
     }
 
-    void drawStrokeBetween(float x0, float y0, float x1, float y1) {
-        float dx = x1 - x0;
-        float dy = y1 - y0;
-        float dist = (float) Math.sqrt(dx * dx + dy * dy);
-
-        float spacing = 0.05f;
-        float step = Math.max(1.0f, spacing * brushSize);
-        float steps = dist / step;
-
-        for (float i = 0; i < steps; i++) {
-            float t = i / steps;
-            float px = x0 + dx * t;
-            float py = y0 + dy * t;
-            drawStamp(paintCanvas, px, py);
-        }
-    }
-
-    void drawStamp(Canvas canvas, float x, float y) {
-        float radius = brushSize / 2;
-        if (isEraser) {
-            // Draw opaque white on the paint layer to build an erase mask.
-            // commitStroke will use DST_OUT to subtract this mask from the canvas.
-            eraserMaskPaint.setAlpha((int) (brushAlpha * 80));
-            canvas.drawCircle(x, y, radius, eraserMaskPaint);
+    private void startDrawing(float x, float y) {
+        float width = brushSizePx / viewScale;
+        if (tool == TOOL_SHAPE) {
+            current = new DrawOp.Shape(shapeType, color, width, shapeFilled, x, y);
         } else {
-            brushPaint.setColor(brushColor);
-            brushPaint.setAlpha((int) (brushAlpha * 80));
-            canvas.drawCircle(x, y, radius, brushPaint);
+            DrawOp.Stroke s = new DrawOp.Stroke(brush, color, brush == DrawOp.Stroke.ERASER ? width * 2f : width);
+            s.add(x, y);
+            current = s;
+        }
+        invalidate();
+    }
+
+    private void continueDrawing(float x, float y) {
+        if (current instanceof DrawOp.Shape) {
+            DrawOp.Shape s = (DrawOp.Shape) current;
+            s.x1 = x;
+            s.y1 = y;
+        } else if (current instanceof DrawOp.Stroke) {
+            DrawOp.Stroke s = (DrawOp.Stroke) current;
+            float dx = x - s.lastX(), dy = y - s.lastY();
+            float minStep = 1.5f / viewScale;
+            if (dx * dx + dy * dy >= minStep * minStep) s.add(x, y);
         }
     }
 
-    void commitStroke() {
-        if (isEraser) {
-            // For eraser, apply paint layer to canvas
-            canvasCanvas.drawBitmap(paintBitmap, 0, 0, eraserDisplayPaint);
-        } else {
-            // For brush, composite paint layer onto canvas
-            canvasCanvas.drawBitmap(paintBitmap, 0, 0, displayPaint);
+    private void finishDrawing() {
+        if (current == null) return;
+        DrawOp op = current;
+        current = null;
+        if (op instanceof DrawOp.Shape) {
+            DrawOp.Shape s = (DrawOp.Shape) op;
+            float min = dp(4) / viewScale;
+            if (Math.abs(s.x1 - s.x0) < min && Math.abs(s.y1 - s.y0) < min) {
+                invalidate();
+                return;
+            }
         }
-        // Clear paint layer
-        paintCanvas.drawColor(0, PorterDuff.Mode.CLEAR);
+        ops.add(op);
+        redo.clear();
+        changed();
     }
 
-    void saveUndoState() {
-        // New stroke invalidates redo history
-        for (Bitmap b : redoStack) b.recycle();
-        redoStack.clear();
-
-        if (undoStack.size() >= MAX_UNDO) {
-            Bitmap oldest = undoStack.remove(0);
-            oldest.recycle();
-        }
-        undoStack.add(Bitmap.createBitmap(canvasBitmap));
+    private static float pointerDistance(MotionEvent e) {
+        float dx = e.getX(1) - e.getX(0), dy = e.getY(1) - e.getY(0);
+        return (float) Math.hypot(dx, dy);
     }
 
-    public void recycle() {
-        if (canvasBitmap != null) canvasBitmap.recycle();
-        if (paintBitmap != null) paintBitmap.recycle();
-        if (displayBitmap != null) displayBitmap.recycle();
-        for (Bitmap b : undoStack) b.recycle();
-        undoStack.clear();
-        for (Bitmap b : redoStack) b.recycle();
-        redoStack.clear();
+    private static float pointerAngle(MotionEvent e) {
+        return (float) Math.toDegrees(Math.atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0)));
+    }
+
+    private float dp(float v) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 }
