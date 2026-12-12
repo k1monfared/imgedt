@@ -1,89 +1,232 @@
 package com.imgedt.editor;
 
 import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 
-import androidx.exifinterface.media.ExifInterface;
-
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 /**
- * Shared image loading utilities.
+ * Shared image loading and saving utilities.
+ *
+ * Uses only platform APIs (no AndroidX) to keep the app small.
  */
 public final class ImageUtils {
+
+    /**
+     * Longest side we decode to. Large enough for full quality on phones,
+     * small enough to fit in a GL texture on most GPUs and in memory
+     * (4096 x 3072 ARGB is 48 MB).
+     */
+    public static final int MAX_SIDE = 4096;
+
+    /** Folder (under Pictures) where edited photos are saved. */
+    public static final String SAVE_FOLDER = "ImgEdt";
 
     private ImageUtils() {}
 
     /**
-     * Decode a bitmap from a content URI and apply EXIF orientation correction.
-     * Returns null on failure.
+     * Decode a bitmap from a content URI, downsampling so that the longest side
+     * is at most {@link #MAX_SIDE}, and apply EXIF orientation. Returns null on failure.
      */
     public static Bitmap decodeBitmapWithOrientation(ContentResolver resolver, Uri uri) {
-        // 1. Read EXIF orientation
-        int orientation = ExifInterface.ORIENTATION_NORMAL;
-        try {
-            InputStream exifStream = resolver.openInputStream(uri);
-            if (exifStream != null) {
-                ExifInterface exif = new ExifInterface(exifStream);
-                orientation = exif.getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL);
-                exifStream.close();
-            }
-        } catch (Exception ignored) {}
+        return decodeBitmapWithOrientation(resolver, uri, MAX_SIDE);
+    }
 
-        // 2. Decode bitmap
-        Bitmap bitmap;
-        try {
-            InputStream bitmapStream = resolver.openInputStream(uri);
-            if (bitmapStream == null) return null;
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            bitmap = BitmapFactory.decodeStream(bitmapStream, null, opts);
-            bitmapStream.close();
+    public static Bitmap decodeBitmapWithOrientation(ContentResolver resolver, Uri uri, int maxSide) {
+        int orientation = readExifOrientation(resolver, uri);
+
+        // 1. Read bounds only
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream in = resolver.openInputStream(uri)) {
+            if (in == null) return null;
+            BitmapFactory.decodeStream(in, null, bounds);
         } catch (Exception e) {
+            return null;
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+        // 2. Decode with a power-of-two sample size, then scale to the exact limit
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        opts.inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, maxSide);
+        Bitmap bitmap;
+        try (InputStream in = resolver.openInputStream(uri)) {
+            if (in == null) return null;
+            bitmap = BitmapFactory.decodeStream(in, null, opts);
+        } catch (OutOfMemoryError | Exception e) {
             return null;
         }
         if (bitmap == null) return null;
 
-        // 3. Apply rotation/flip based on EXIF
+        float scale = fitScale(bitmap.getWidth(), bitmap.getHeight(), maxSide);
         Matrix matrix = new Matrix();
+        if (scale < 1f) matrix.postScale(scale, scale);
+        boolean rotated = applyExifOrientation(matrix, orientation);
+        if (!rotated && scale >= 1f) return bitmap;
+
+        try {
+            Bitmap result = Bitmap.createBitmap(bitmap, 0, 0,
+                    bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+            if (result != bitmap) bitmap.recycle();
+            return result;
+        } catch (OutOfMemoryError e) {
+            return bitmap;
+        }
+    }
+
+    /** Largest power-of-two sample size that keeps the longest side at or above maxSide. */
+    public static int computeSampleSize(int width, int height, int maxSide) {
+        int sample = 1;
+        int longest = Math.max(width, height);
+        while (longest / (sample * 2) >= maxSide) {
+            sample *= 2;
+        }
+        return sample;
+    }
+
+    /** Scale factor (at most 1) that makes the longest side fit in maxSide. */
+    public static float fitScale(int width, int height, int maxSide) {
+        int longest = Math.max(width, height);
+        if (longest <= maxSide || longest <= 0) return 1f;
+        return (float) maxSide / longest;
+    }
+
+    private static int readExifOrientation(ContentResolver resolver, Uri uri) {
+        int orientation = ExifInterface.ORIENTATION_NORMAL;
+        try {
+            if (Build.VERSION.SDK_INT >= 24) {
+                try (InputStream in = resolver.openInputStream(uri)) {
+                    if (in != null) {
+                        orientation = new ExifInterface(in).getAttributeInt(
+                                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                    }
+                }
+            } else if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+                orientation = new ExifInterface(uri.getPath()).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            }
+        } catch (Exception ignored) {
+        }
+        return orientation;
+    }
+
+    /** Post-concatenates the EXIF transform. Returns true if it changed the matrix. */
+    static boolean applyExifOrientation(Matrix matrix, int orientation) {
         switch (orientation) {
             case ExifInterface.ORIENTATION_ROTATE_90:
                 matrix.postRotate(90);
-                break;
+                return true;
             case ExifInterface.ORIENTATION_ROTATE_180:
                 matrix.postRotate(180);
-                break;
+                return true;
             case ExifInterface.ORIENTATION_ROTATE_270:
                 matrix.postRotate(270);
-                break;
+                return true;
             case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
                 matrix.postScale(-1, 1);
-                break;
+                return true;
             case ExifInterface.ORIENTATION_FLIP_VERTICAL:
                 matrix.postScale(1, -1);
-                break;
+                return true;
             case ExifInterface.ORIENTATION_TRANSPOSE:
                 matrix.postRotate(90);
                 matrix.postScale(-1, 1);
-                break;
+                return true;
             case ExifInterface.ORIENTATION_TRANSVERSE:
                 matrix.postRotate(270);
                 matrix.postScale(-1, 1);
-                break;
+                return true;
             default:
-                return bitmap;
+                return false;
+        }
+    }
+
+    /** True if saving needs the legacy WRITE_EXTERNAL_STORAGE permission (API 23 to 28). */
+    public static boolean needsLegacyWritePermission() {
+        return Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < 29;
+    }
+
+    /**
+     * Save a bitmap as JPEG to Pictures/ImgEdt. Works on every API level:
+     * MediaStore with RELATIVE_PATH on API 29+, a plain file plus a media scan below.
+     * Returns the saved item's URI, or throws on failure.
+     */
+    public static Uri saveToGallery(Context context, Bitmap bitmap) throws IOException {
+        String name = "IMG_" + System.currentTimeMillis() + ".jpg";
+        ContentResolver resolver = context.getContentResolver();
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/" + SAVE_FOLDER);
+            values.put(MediaStore.Images.Media.IS_PENDING, 1);
+            Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new IOException("Could not create gallery entry");
+            try (OutputStream os = resolver.openOutputStream(uri)) {
+                if (os == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, 95, os)) {
+                    throw new IOException("Could not write image");
+                }
+            } catch (IOException e) {
+                resolver.delete(uri, null, null);
+                throw e;
+            }
+            values.clear();
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            resolver.update(uri, values, null, null);
+            return uri;
         }
 
-        Bitmap rotated = Bitmap.createBitmap(bitmap, 0, 0,
-                bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-        if (rotated != bitmap) {
-            bitmap.recycle();
+        File dir = new File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_PICTURES), SAVE_FOLDER);
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("Could not create folder");
+        File file = new File(dir, name);
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)) {
+                throw new IOException("Could not write image");
+            }
         }
-        return rotated;
+        MediaScannerConnection.scanFile(context, new String[]{file.getAbsolutePath()},
+                new String[]{"image/jpeg"}, null);
+        return Uri.fromFile(file);
+    }
+
+    /**
+     * Write a bitmap to the private share folder and return a content URI that
+     * other apps can read through {@link ShareProvider}.
+     */
+    public static Uri writeShareFile(Context context, Bitmap bitmap) throws IOException {
+        File dir = ShareProvider.shareDir(context);
+        // Keep only the latest shared file
+        File[] old = dir.listFiles();
+        if (old != null) {
+            for (File f : old) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+        File file = new File(dir, "IMG_" + System.currentTimeMillis() + ".jpg");
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)) {
+                throw new IOException("Could not write image");
+            }
+        }
+        return ShareProvider.uriFor(context, file);
     }
 }
