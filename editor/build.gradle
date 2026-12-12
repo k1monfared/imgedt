@@ -21,6 +21,13 @@ android {
     testOptions {
         unitTests {
             includeAndroidResources = true
+            all {
+                // Print failing tests even when Gradle runs with --quiet, as CI does.
+                testLogging.quiet {
+                    events 'failed'
+                    exceptionFormat 'full'
+                }
+            }
         }
     }
 
