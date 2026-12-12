@@ -45,9 +45,11 @@ fi
 # Test buckets
 declare -a JVM_TESTS=()
 declare -a INSTRUMENTED_TESTS=()
+declare -a APP_JVM_TESTS=()
 declare -a SKIPPED_FILES=()
 
 PKG="com.imgedt.editor"
+APP_PKG="com.imgedt.app"
 
 # ── Mapping functions ──────────────────────────────────────────────
 
@@ -57,6 +59,14 @@ add_jvm_test() {
         [[ "$t" == "$class" ]] && return
     done
     JVM_TESTS+=("$class")
+}
+
+add_app_jvm_test() {
+    local class="$1"
+    for t in "${APP_JVM_TESTS[@]:-}"; do
+        [[ "$t" == "$class" ]] && return
+    done
+    APP_JVM_TESTS+=("$class")
 }
 
 add_instrumented_test() {
@@ -75,6 +85,9 @@ add_all_tests() {
     add_jvm_test "${PKG}.filter.ToneLutTest"
     add_jvm_test "${PKG}.paint.DrawOpTest"
     add_jvm_test "${PKG}.ImageUtilsMathTest"
+    add_jvm_test "${PKG}.ShareIntentsTest"
+    add_app_jvm_test "${APP_PKG}.gallery.SelectionModelTest"
+    add_app_jvm_test "${APP_PKG}.gallery.AlbumTest"
     add_instrumented_test "${PKG}.crop.CropAreaViewTest"
     add_instrumented_test "${PKG}.crop.CropViewTest"
     add_instrumented_test "${PKG}.paint.PaintViewTest"
@@ -165,11 +178,21 @@ map_source_to_tests() {
             add_instrumented_test "${PKG}.PerformanceTest"
             ;;
 
+        ShareIntents.java|ShareIntentsTest.java)
+            add_jvm_test "${PKG}.ShareIntentsTest"
+            ;;
+        SelectionModel.java|SelectionModelTest.java)
+            add_app_jvm_test "${APP_PKG}.gallery.SelectionModelTest"
+            ;;
+        Album.java|AlbumTest.java|PhotoItem.java)
+            add_app_jvm_test "${APP_PKG}.gallery.AlbumTest"
+            ;;
+
         # Files with no tests yet
         EditorActivity.java|CropActivity.java|PaintActivity.java|\
         CropRotationWheel.java|TuneToolRow.java|EditSession.java|ShareProvider.java|\
         Ui.java|CurvesView.java|BlurControlView.java|ColorPicker.java|StickerPicker.java|\
-        MainActivity.java)
+        MainActivity.java|SelectionActivity.java|MediaQuery.java|ThumbnailLoader.java|PhotoCell.java)
             SKIPPED_FILES+=("$basename")
             ;;
 
@@ -206,7 +229,7 @@ if [[ ${#SKIPPED_FILES[@]} -gt 0 ]]; then
     echo -e "${YELLOW}No tests for: ${SKIPPED_FILES[*]}${NC}"
 fi
 
-if [[ ${#JVM_TESTS[@]} -eq 0 ]] && [[ ${#INSTRUMENTED_TESTS[@]} -eq 0 ]]; then
+if [[ ${#JVM_TESTS[@]} -eq 0 ]] && [[ ${#APP_JVM_TESTS[@]} -eq 0 ]] && [[ ${#INSTRUMENTED_TESTS[@]} -eq 0 ]]; then
     echo -e "${GREEN}No relevant tests to run. Commit proceeds.${NC}"
     echo ""
     exit 0
@@ -214,6 +237,9 @@ fi
 
 if [[ ${#JVM_TESTS[@]} -gt 0 ]]; then
     echo -e "  JVM tests:          ${JVM_TESTS[*]##*.}"
+fi
+if [[ ${#APP_JVM_TESTS[@]} -gt 0 ]]; then
+    echo -e "  App JVM tests:      ${APP_JVM_TESTS[*]##*.}"
 fi
 if [[ ${#INSTRUMENTED_TESTS[@]} -gt 0 ]]; then
     echo -e "  Instrumented tests: ${INSTRUMENTED_TESTS[*]##*.}"
@@ -235,6 +261,21 @@ if [[ ${#JVM_TESTS[@]} -gt 0 ]]; then
         echo -e "${GREEN}  JVM tests passed.${NC}"
     else
         echo -e "${RED}  JVM tests FAILED.${NC}"
+        FAILED=true
+    fi
+fi
+
+if [[ ${#APP_JVM_TESTS[@]} -gt 0 ]]; then
+    TESTS_ARGS=""
+    for t in "${APP_JVM_TESTS[@]}"; do
+        TESTS_ARGS+=" --tests $t"
+    done
+
+    echo -e "${CYAN}Running app JVM unit tests...${NC}"
+    if ./gradlew :app:testDebugUnitTest $TESTS_ARGS --quiet 2>&1; then
+        echo -e "${GREEN}  App JVM tests passed.${NC}"
+    else
+        echo -e "${RED}  App JVM tests FAILED.${NC}"
         FAILED=true
     fi
 fi
