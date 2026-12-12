@@ -94,6 +94,8 @@ add_all_tests() {
     add_instrumented_test "${PKG}.filter.FilterRendererTest"
     add_instrumented_test "${PKG}.PerformanceTest"
     add_instrumented_test "${PKG}.ExifKeepTest"
+    add_instrumented_test "${PKG}.SessionStoreTest"
+    add_jvm_test "${PKG}.filter.FilterParamsStateTest"
 }
 
 map_source_to_tests() {
@@ -105,6 +107,7 @@ map_source_to_tests() {
         # Direct JVM test mappings
         FilterParams.java)
             add_jvm_test "${PKG}.filter.FilterParamsTest"
+            add_jvm_test "${PKG}.filter.FilterParamsStateTest"
             add_jvm_test "${PKG}.filter.FilterParamsExtraTest"
             add_jvm_test "${PKG}.filter.ToneLutTest"
             # FilterRenderer depends on FilterParams
@@ -175,6 +178,12 @@ map_source_to_tests() {
             ;;
         FilterRendererTest.java)
             add_instrumented_test "${PKG}.filter.FilterRendererTest"
+            ;;
+        SessionStore.java|SessionStoreTest.java)
+            add_instrumented_test "${PKG}.SessionStoreTest"
+            ;;
+        FilterParamsStateTest.java)
+            add_jvm_test "${PKG}.filter.FilterParamsStateTest"
             ;;
         ExifKeepTest.java)
             add_instrumented_test "${PKG}.ExifKeepTest"

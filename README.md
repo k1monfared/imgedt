@@ -77,6 +77,7 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 - "Browse" opens the system photo picker, which needs no permission
 - Saves to the gallery at full resolution (JPEG quality 95) with EXIF orientation applied, keeping the date taken and camera but not the location
 - Share the edited photo straight to another app
+- An unsaved edit survives Android closing the app in the background
 - No network permission, no ads, no tracking
 - No runtime libraries: only the Android platform
 
@@ -85,7 +86,6 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 - Skin smoothing and the blur brush
 - own sticker packs (emoji are used instead)
 - Editing shapes, text and stickers after leaving the Draw screen
-- Keeping an unsaved edit if Android closes the app in the background
 
 ---
 
@@ -158,7 +158,6 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 
 ### Medium Term
 - Keep entities editable after leaving the Draw screen
-- Save and restore an edit when Android closes the app
 
 ### Long Term
 - Package editor module as standalone AAR for library distribution
