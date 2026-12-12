@@ -18,6 +18,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Shared image loading and saving utilities.
@@ -200,11 +203,93 @@ public final class ImageUtils {
      * Returns the saved item's URI, or throws on failure.
      */
     public static Uri saveToGallery(Context context, Bitmap bitmap) throws IOException {
-        return saveToGallery(context, out -> {
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+        return saveToGallery(context, bitmap, Collections.<String, String>emptyMap());
+    }
+
+    /**
+     * Like {@link #saveToGallery(Context, Bitmap)}, and also writes the given EXIF tags
+     * (see {@link #readKeptExif}) so the copy keeps the original's date taken.
+     */
+    public static Uri saveToGallery(Context context, Bitmap bitmap, Map<String, String> exif)
+            throws IOException {
+        if (exif == null || exif.isEmpty()) {
+            return saveToGallery(context, out -> {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+                    throw new IOException("Could not write image");
+                }
+            });
+        }
+        // ExifInterface edits files, not streams, so write a temporary file first.
+        File temp = File.createTempFile("save_", ".jpg", context.getCacheDir());
+        try {
+            writeJpeg(bitmap, temp);
+            writeExif(temp, exif);
+            return copyToGallery(context, Uri.fromFile(temp));
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
+        }
+    }
+
+    private static void writeJpeg(Bitmap bitmap, File file) throws IOException {
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)) {
                 throw new IOException("Could not write image");
             }
-        });
+        }
+    }
+
+    /**
+     * EXIF tags copied from the original to an edited copy: when it was taken and with
+     * what camera. Location, orientation and the thumbnail are left out on purpose: the
+     * edited pixels are already upright, and a shared photo shouldn't say where it was taken.
+     */
+    static final String[] KEPT_EXIF_TAGS = {
+            "DateTimeOriginal", "DateTimeDigitized", "SubSecTimeOriginal",
+            "OffsetTimeOriginal", "OffsetTimeDigitized", "Make", "Model",
+    };
+
+    /** Reads {@link #KEPT_EXIF_TAGS} from a photo. Returns an empty map if it has none or can't be read. */
+    public static Map<String, String> readKeptExif(ContentResolver resolver, Uri uri) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (uri == null) return out;
+        try {
+            ExifInterface exif;
+            InputStream in = null;
+            if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+                exif = new ExifInterface(uri.getPath());
+            } else if (Build.VERSION.SDK_INT >= 24) {
+                in = resolver.openInputStream(uri);
+                if (in == null) return out;
+                exif = new ExifInterface(in);
+            } else {
+                return out;
+            }
+            try {
+                for (String tag : KEPT_EXIF_TAGS) {
+                    String v = exif.getAttribute(tag);
+                    if (v != null && !v.trim().isEmpty()) out.put(tag, v);
+                }
+            } finally {
+                if (in != null) in.close();
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // A photo without readable EXIF just saves without these tags.
+        }
+        return out;
+    }
+
+    /** Writes tags into a JPEG file. Best effort: a failure leaves the photo as it is. */
+    static void writeExif(File file, Map<String, String> tags) {
+        if (tags == null || tags.isEmpty()) return;
+        try {
+            ExifInterface exif = new ExifInterface(file.getAbsolutePath());
+            for (Map.Entry<String, String> e : tags.entrySet()) {
+                exif.setAttribute(e.getKey(), e.getValue());
+            }
+            exif.saveAttributes();
+        } catch (IOException | RuntimeException ignored) {
+        }
     }
 
     /**
@@ -293,14 +378,23 @@ public final class ImageUtils {
      * edited photos can be shared together.
      */
     public static Uri writeShareFile(Context context, Bitmap bitmap) throws IOException {
+        return writeShareFile(context, bitmap, Collections.<String, String>emptyMap());
+    }
+
+    /** Like {@link #writeShareFile(Context, Bitmap)}, keeping the given EXIF tags. */
+    public static Uri writeShareFile(Context context, Bitmap bitmap, Map<String, String> exif)
+            throws IOException {
         pruneShareFiles(context);
         File dir = ShareProvider.shareDir(context);
         File file = File.createTempFile("IMG_" + System.currentTimeMillis() + "_", ".jpg", dir);
-        try (FileOutputStream fos = new FileOutputStream(file)) {
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)) {
-                throw new IOException("Could not write image");
-            }
+        try {
+            writeJpeg(bitmap, file);
+        } catch (IOException | RuntimeException e) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+            throw e;
         }
+        writeExif(file, exif);
         return ShareProvider.uriFor(context, file);
     }
 }

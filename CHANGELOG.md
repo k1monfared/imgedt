@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Saved and shared photos keep the date they were taken and the camera name, so they sort in the right place in gallery apps. Location is not copied.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

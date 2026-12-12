@@ -75,7 +75,7 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 - Share several photos at once, or open them all to review, edit each one, drop some, then share or save
 - Receives one or several photos shared from other apps (Share, Edit, Open with); one photo opens straight in the editor
 - "Browse" opens the system photo picker, which needs no permission
-- Saves to the gallery at full resolution (JPEG quality 95) with EXIF orientation applied
+- Saves to the gallery at full resolution (JPEG quality 95) with EXIF orientation applied, keeping the date taken and camera but not the location
 - Share the edited photo straight to another app
 - No network permission, no ads, no tracking
 - No runtime libraries: only the Android platform
