@@ -1,82 +1,72 @@
 package com.imgedt.editor.crop;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.RectF;
-import android.net.Uri;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
-import android.graphics.PorterDuff;
-import android.graphics.drawable.GradientDrawable;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
-
+import com.imgedt.editor.EditSession;
 import com.imgedt.editor.ImageUtils;
 import com.imgedt.editor.R;
+import com.imgedt.editor.Ui;
 
 /**
- * Activity for cropping and rotating images.
- * Displays the image with a crop overlay, aspect ratio presets, rotation wheel,
- * and 90-degree rotate / mirror buttons.
+ * Crop, straighten, rotate and mirror. Shows the session's preview (with
+ * adjustments and drawings) and applies the result to the full-size photo and
+ * its drawing layer, so nothing loses resolution.
  */
 public class CropActivity extends Activity {
-
-    public static final String EXTRA_IMAGE_URI = "image_uri";
-    public static final String EXTRA_RESULT_PATH = "result_path";
-    private static final int MAX_OUTPUT_SIDE = 1280;
 
     private CropView cropView;
     private CropAreaView areaView;
     private CropRotationWheel rotationWheel;
-    private Bitmap sourceBitmap;
+    private ImageView expandBtn;
+    private LinearLayout aspectRow;
+    private Bitmap displayBitmap;
+    private EditSession session;
 
-    private float currentAspectRatio = 0; // 0 = freeform
-    private int selectedAspectIndex = 0;
-
-    private static final String[] ASPECT_NAMES = {"Free", "1:1", "4:3", "3:4", "16:9", "9:16"};
-    private static final float[] ASPECT_RATIOS = {0, 1f, 4f / 3f, 3f / 4f, 16f / 9f, 9f / 16f};
+    /** 0 = free, -1 = the photo's own shape, otherwise width / height. */
+    static final String[] ASPECT_NAMES = {
+            "Free", "Original", "Square", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "7:5", "5:7", "16:9", "9:16"};
+    static final float[] ASPECT_RATIOS = {
+            0, -1, 1f, 3f / 2f, 2f / 3f, 4f / 3f, 3f / 4f, 5f / 4f, 4f / 5f, 7f / 5f, 5f / 7f, 16f / 9f, 9f / 16f};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        Ui.setupFullscreen(this);
+
+        session = EditSession.get();
+        if (session == null || session.base == null) {
+            finish();
+            return;
+        }
+        displayBitmap = session.preview != null ? session.preview : session.base;
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        int panelHeight = dp(164);
 
-        // Crop view (image display + pan/zoom)
         cropView = new CropView(this);
         FrameLayout.LayoutParams cropLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        cropLp.bottomMargin = dp(160);
+        cropLp.bottomMargin = panelHeight;
         root.addView(cropView, cropLp);
 
-        // Area view (crop overlay, on top of crop view)
         areaView = new CropAreaView(this);
         FrameLayout.LayoutParams areaLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        areaLp.bottomMargin = dp(160);
+        areaLp.bottomMargin = panelHeight;
         root.addView(areaView, areaLp);
 
         cropView.setAreaView(areaView);
@@ -86,22 +76,21 @@ public class CropActivity extends Activity {
             }
         });
 
-        // Bottom panel
         LinearLayout bottomPanel = new LinearLayout(this);
         bottomPanel.setOrientation(LinearLayout.VERTICAL);
-        bottomPanel.setBackgroundColor(0xE0000000);
+        bottomPanel.setBackgroundColor(Ui.PANEL);
         FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(160));
+                ViewGroup.LayoutParams.MATCH_PARENT, panelHeight);
         bottomLp.gravity = Gravity.BOTTOM;
         root.addView(bottomPanel, bottomLp);
 
-        // Rotation wheel
         rotationWheel = new CropRotationWheel(this);
         rotationWheel.setListener(new CropRotationWheel.Listener() {
             @Override
             public void onRotationChanged(float angle) {
                 cropView.setFreeRotation(angle);
             }
+
             @Override
             public void onRotationEnded(float angle) {
                 cropView.setFreeRotation(angle);
@@ -110,84 +99,72 @@ public class CropActivity extends Activity {
         bottomPanel.addView(rotationWheel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
 
-        // Aspect ratio buttons
-        LinearLayout aspectRow = new LinearLayout(this);
+        HorizontalScrollView aspectScroll = new HorizontalScrollView(this);
+        aspectScroll.setHorizontalScrollBarEnabled(false);
+        aspectRow = new LinearLayout(this);
         aspectRow.setOrientation(LinearLayout.HORIZONTAL);
-        aspectRow.setGravity(Gravity.CENTER);
+        aspectRow.setGravity(Gravity.CENTER_VERTICAL);
         aspectRow.setPadding(dp(8), dp(4), dp(8), dp(4));
-
         for (int i = 0; i < ASPECT_NAMES.length; i++) {
             final int index = i;
             TextView btn = new TextView(this);
             btn.setText(ASPECT_NAMES[i]);
-            btn.setTextColor(i == 0 ? 0xFF4FC3F7 : Color.WHITE);
+            btn.setTextColor(i == 0 ? Ui.ACCENT : Color.WHITE);
             btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             btn.setPadding(dp(10), dp(6), dp(10), dp(6));
-            btn.setGravity(Gravity.CENTER);
-            btn.setTag(i);
-            btn.setOnClickListener(v -> selectAspect(index, aspectRow));
+            btn.setOnClickListener(v -> selectAspect(index));
             aspectRow.addView(btn);
         }
-        bottomPanel.addView(aspectRow, new LinearLayout.LayoutParams(
+        aspectScroll.addView(aspectRow);
+        bottomPanel.addView(aspectScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Action buttons (icon buttons)
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setGravity(Gravity.CENTER);
         actionRow.setPadding(dp(8), dp(4), dp(8), dp(12));
 
-        TextView cancelBtn = createActionButton("Cancel");
+        TextView cancelBtn = Ui.textButton(this, "Cancel");
         cancelBtn.setOnClickListener(v -> {
             setResult(RESULT_CANCELED);
             finish();
         });
         actionRow.addView(cancelBtn);
+        Ui.addSpacer(actionRow);
 
-        addSpacer(actionRow);
-
-        ImageView rotate90Btn = createIconButton(R.drawable.ic_crop_rotate);
+        ImageView rotate90Btn = roundedIcon(R.drawable.ic_crop_rotate);
+        rotate90Btn.setContentDescription("Rotate 90 degrees");
         rotate90Btn.setOnClickListener(v -> {
-            cropView.rotate90(90);
+            cropView.rotate90(-90);
             rotationWheel.setRotation(0);
         });
         actionRow.addView(rotate90Btn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        Ui.addSpacer(actionRow);
 
-        addSpacer(actionRow);
-
-        ImageView mirrorBtn = createIconButton(R.drawable.ic_crop_mirror);
+        ImageView mirrorBtn = roundedIcon(R.drawable.ic_crop_mirror);
+        mirrorBtn.setContentDescription("Mirror");
         mirrorBtn.setOnClickListener(v -> cropView.mirror());
         actionRow.addView(mirrorBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        Ui.addSpacer(actionRow);
 
-        addSpacer(actionRow);
-
-        ImageView expandBtn = createIconButton(R.drawable.ic_expand);
+        expandBtn = roundedIcon(R.drawable.ic_expand);
+        expandBtn.setContentDescription("Allow empty areas");
         expandBtn.setOnClickListener(v -> {
             boolean allow = !cropView.getAllowBlackAreas();
             cropView.setAllowBlackAreas(allow);
-            expandBtn.setColorFilter(allow ? 0xFF4FC3F7 : Color.WHITE, PorterDuff.Mode.SRC_IN);
+            Ui.tint(expandBtn, allow);
         });
         actionRow.addView(expandBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        Ui.addSpacer(actionRow);
 
-        addSpacer(actionRow);
-
-        ImageView resetBtn = createIconButton(R.drawable.ic_crop_reset);
-        resetBtn.setOnClickListener(v -> {
-            rotationWheel.setRotation(0);
-            cropView.setAllowBlackAreas(false);
-            expandBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-            if (cropView.getState() != null) {
-                cropView.getState().orientation = 0;
-                cropView.getState().mirrored = false;
-            }
-            selectAspect(0, aspectRow);
-        });
+        ImageView resetBtn = roundedIcon(R.drawable.ic_crop_reset);
+        resetBtn.setContentDescription("Reset");
+        resetBtn.setOnClickListener(v -> resetAll());
         actionRow.addView(resetBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        Ui.addSpacer(actionRow);
 
-        addSpacer(actionRow);
-
-        TextView doneBtn = createActionButton("Done");
-        doneBtn.setTextColor(0xFF4FC3F7);
+        TextView doneBtn = Ui.textButton(this, "Done");
+        doneBtn.setTextColor(Ui.ACCENT);
         doneBtn.setOnClickListener(v -> applyCrop());
         actionRow.addView(doneBtn);
 
@@ -195,109 +172,82 @@ public class CropActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
+        Ui.padForSystemBars(root);
 
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(0, 0, 0, systemBars.bottom);
-            return insets;
-        });
-
-        loadImage();
-
-        // Initialize crop area after layout
+        cropView.setBitmap(displayBitmap);
         root.post(() -> {
-            float bitmapAspect = sourceBitmap != null ?
-                    (float) sourceBitmap.getWidth() / sourceBitmap.getHeight() : 1f;
-            areaView.calculateInitialRect(bitmapAspect);
-            RectF cropRect = areaView.getCropRect();
-            cropView.resetToFit(cropRect);
+            areaView.calculateInitialRect(photoAspect());
+            cropView.resetToFit(areaView.getCropRect());
         });
     }
 
-    private void loadImage() {
-        Intent intent = getIntent();
-        if (intent == null) return;
-        Uri imageUri = intent.getParcelableExtra(EXTRA_IMAGE_URI);
-        if (imageUri == null) return;
-
-        sourceBitmap = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), imageUri);
-        if (sourceBitmap != null) {
-            cropView.setBitmap(sourceBitmap);
-        } else {
-            Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
-            finish();
-        }
+    private float photoAspect() {
+        CropState s = cropView.getState();
+        if (s == null) return (float) displayBitmap.getWidth() / displayBitmap.getHeight();
+        return s.getOrientedWidth() / s.getOrientedHeight();
     }
 
-    private void selectAspect(int index, LinearLayout row) {
-        selectedAspectIndex = index;
-        currentAspectRatio = ASPECT_RATIOS[index];
-        areaView.setLockedAspectRatio(currentAspectRatio);
-        areaView.calculateInitialRect(currentAspectRatio > 0 ? currentAspectRatio :
-                (sourceBitmap != null ? (float) sourceBitmap.getWidth() / sourceBitmap.getHeight() : 1f));
+    private void selectAspect(int index) {
+        float ratio = ASPECT_RATIOS[index];
+        if (ratio < 0) ratio = photoAspect();
+        areaView.setLockedAspectRatio(ratio);
+        areaView.calculateInitialRect(ratio > 0 ? ratio : photoAspect());
         RectF cropRect = areaView.getCropRect();
         cropView.resetToFit(cropRect);
-
-        for (int i = 0; i < row.getChildCount(); i++) {
-            ((TextView) row.getChildAt(i)).setTextColor(i == index ? 0xFF4FC3F7 : Color.WHITE);
+        for (int i = 0; i < aspectRow.getChildCount(); i++) {
+            ((TextView) aspectRow.getChildAt(i)).setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
         }
+    }
+
+    private void resetAll() {
+        rotationWheel.setRotation(0);
+        cropView.setAllowBlackAreas(false);
+        Ui.tint(expandBtn, false);
+        CropState s = cropView.getState();
+        if (s != null) {
+            s.orientation = 0;
+            s.mirrored = false;
+        }
+        selectAspect(0);
     }
 
     private void applyCrop() {
-        if (cropView == null) return;
-        Bitmap result = cropView.cropBitmap(MAX_OUTPUT_SIDE);
-        if (result == null) {
-            Toast.makeText(this, "Failed to crop", Toast.LENGTH_SHORT).show();
+        if (!cropView.hasChanges()) {
+            setResult(RESULT_CANCELED);
+            finish();
             return;
         }
-
-        // Save to cache for the editor to pick up
         try {
-            java.io.File cacheFile = new java.io.File(getCacheDir(), "cropped_" + System.currentTimeMillis() + ".jpg");
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(cacheFile);
-            result.compress(Bitmap.CompressFormat.JPEG, 95, fos);
-            fos.close();
-            result.recycle();
-
-            Intent data = new Intent();
-            data.putExtra(EXTRA_RESULT_PATH, cacheFile.getAbsolutePath());
-            setResult(RESULT_OK, data);
+            Bitmap newBase = cropView.cropBitmap(session.base, Color.BLACK, ImageUtils.MAX_SIDE);
+            Bitmap newOverlay = session.overlay != null
+                    ? cropView.cropBitmap(session.overlay, 0, ImageUtils.MAX_SIDE) : null;
+            if (newBase == null) {
+                Toast.makeText(this, "Couldn't crop the photo", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (newOverlay != null
+                    && (newOverlay.getWidth() != newBase.getWidth() || newOverlay.getHeight() != newBase.getHeight())) {
+                Bitmap fixed = Bitmap.createScaledBitmap(newOverlay, newBase.getWidth(), newBase.getHeight(), true);
+                newOverlay.recycle();
+                newOverlay = fixed;
+            }
+            session.setBase(newBase);
+            session.setOverlay(newOverlay);
+            session.dirty = true;
+            setResult(RESULT_OK);
             finish();
-        } catch (Exception e) {
-            Toast.makeText(this, "Failed to save crop: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        } catch (OutOfMemoryError e) {
+            Toast.makeText(this, "Not enough memory to crop this photo", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private ImageView createIconButton(int drawableRes) {
-        ImageView iv = new ImageView(this);
-        iv.setScaleType(ImageView.ScaleType.CENTER);
-        iv.setImageResource(drawableRes);
-        iv.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(6));
-        bg.setColor(0x18FFFFFF);
-        iv.setBackground(bg);
-        iv.setPadding(dp(10), dp(10), dp(10), dp(10));
+    private ImageView roundedIcon(int res) {
+        ImageView iv = Ui.iconButton(this, res);
+        iv.setBackground(Ui.rounded(0x18FFFFFF, dp(6)));
         return iv;
     }
 
-    private TextView createActionButton(String text) {
-        TextView btn = new TextView(this);
-        btn.setText(text);
-        btn.setTextColor(Color.WHITE);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        btn.setPadding(dp(12), dp(8), dp(12), dp(8));
-        btn.setGravity(Gravity.CENTER);
-        return btn;
-    }
-
-    private void addSpacer(LinearLayout row) {
-        View spacer = new View(this);
-        row.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-    }
-
-    private int dp(float value) {
-        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
-                getResources().getDisplayMetrics());
+    private int dp(float v) {
+        return Ui.dp(this, v);
     }
 }
