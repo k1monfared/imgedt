@@ -1,416 +1,770 @@
 package com.imgedt.editor;
 
+import android.Manifest;
 import android.app.Activity;
-import android.content.ContentValues;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
+import android.graphics.SurfaceTexture;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.MediaStore;
-import android.util.TypedValue;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
-
 import com.imgedt.editor.crop.CropActivity;
+import com.imgedt.editor.filter.CurveChannel;
 import com.imgedt.editor.filter.FilterParams;
 import com.imgedt.editor.filter.FilterRenderer;
 import com.imgedt.editor.paint.PaintActivity;
 
-import java.io.OutputStream;
-
 /**
- * Main photo editor activity. Displays the image with OpenGL-based filter preview
- * and a tab-based bottom panel (Crop / Draw / Tune) following Telegram's layout.
+ * The editor's main screen: a live preview of the photo with Crop, Draw and Tune
+ * (adjustments, tint, curves, blur), plus Save and Share.
  */
 public class EditorActivity extends Activity {
 
     public static final String EXTRA_IMAGE_URI = "image_uri";
     private static final int REQUEST_CROP = 100;
     private static final int REQUEST_PAINT = 101;
+    private static final int REQUEST_WRITE_PERMISSION = 102;
 
-    private static final int BOTTOM_PANEL_HEIGHT = 240;
+    private static final int PANEL_HEIGHT_DP = 260;
+    /** Longest side of the previews handed to the crop and draw screens. */
+    private static final int SCREEN_PREVIEW_SIDE = 2048;
 
-    private Uri imageUri;
-    private TextureView previewView;
-    private FilterRenderer renderer;
-    private FilterParams filterParams;
-    private Bitmap sourceBitmap;
+    private static final int PANEL_TOOLS = 0;
+    private static final int PANEL_TINT = 1;
+    private static final int PANEL_CURVES = 2;
+    private static final int PANEL_BLUR = 3;
 
-    private TuneToolRow[] tuneRows;
-    private ImageView cropTab;
-    private ImageView drawTab;
-    private ImageView tuneTab;
-
+    // Slider rows, in Telegram's order. Indices into getToolValue/setToolValue.
     private static final String[] TOOL_NAMES = {
-            "Exposure", "Contrast", "Saturation", "Warmth",
-            "Highlights", "Shadows", "Sharpen", "Fade",
-            "Grain", "Vignette"
+            "Enhance", "Exposure", "Contrast", "Saturation", "Warmth", "Fade",
+            "Highlights", "Shadows", "Vignette", "Grain", "Sharpen"};
+    private static final boolean[] TOOL_CENTERED = {
+            false, true, true, true, true, false, true, true, false, false, false};
+
+    private EditSession session;
+    private FilterParams params;
+    private FilterRenderer renderer;
+
+    private FrameLayout previewArea;
+    private FrameLayout photoFrame;
+    private TextureView previewView;
+    private BlurControlView blurControl;
+    private ProgressBar progress;
+    private View busyShield;
+
+    private FrameLayout panelContent;
+    private final View[] panels = new View[4];
+    private final TextView[] panelTabs = new TextView[4];
+    private TuneToolRow[] toolRows;
+    private ImageView cropTab, drawTab, tuneTab;
+    private CurvesView curvesView;
+    private final TextView[] curveChannelButtons = new TextView[4];
+    private final TextView[] blurButtons = new TextView[3];
+    private LinearLayout shadowTintRow, highlightTintRow;
+    private SeekBar shadowIntensity, highlightIntensity;
+
+    private boolean unsaved;
+    private boolean busy;
+    private boolean pendingSave;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable compareOn = () -> {
+        if (renderer != null) renderer.setCompareMode(true);
     };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-
-        filterParams = new FilterParams();
+        Ui.setupFullscreen(this);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        // Preview (TextureView for OpenGL rendering)
-        previewView = new TextureView(this);
-        FrameLayout.LayoutParams previewLp = new FrameLayout.LayoutParams(
+        previewArea = new FrameLayout(this);
+        FrameLayout.LayoutParams areaLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        previewLp.bottomMargin = dp(BOTTOM_PANEL_HEIGHT);
-        root.addView(previewView, previewLp);
+        areaLp.topMargin = dp(52);
+        areaLp.bottomMargin = dp(PANEL_HEIGHT_DP);
+        root.addView(previewArea, areaLp);
 
-        // Bottom panel
-        LinearLayout bottomPanel = new LinearLayout(this);
-        bottomPanel.setOrientation(LinearLayout.VERTICAL);
-        bottomPanel.setBackgroundColor(0xE0000000);
-        FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_PANEL_HEIGHT));
-        bottomLp.gravity = Gravity.BOTTOM;
-        root.addView(bottomPanel, bottomLp);
+        photoFrame = new FrameLayout(this);
+        previewArea.addView(photoFrame, new FrameLayout.LayoutParams(1, 1, Gravity.CENTER));
+        previewView = new TextureView(this);
+        photoFrame.addView(previewView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        blurControl = new BlurControlView(this);
+        photoFrame.addView(blurControl, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        previewArea.setOnTouchListener(this::onPreviewTouch);
+        previewArea.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) layoutPreview();
+        });
 
-        // Tune panel (scrollable list of adjustment rows)
-        bottomPanel.addView(buildTunePanel(), new LinearLayout.LayoutParams(
+        root.addView(buildTopBar(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.TOP));
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setBackgroundColor(Ui.PANEL);
+        root.addView(bottom, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(PANEL_HEIGHT_DP), Gravity.BOTTOM));
+
+        bottom.addView(buildPanelTabs(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        panelContent = new FrameLayout(this);
+        bottom.addView(panelContent, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        bottom.addView(buildTabBar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
 
-        // Action buttons (cancel / reset / save)
-        bottomPanel.addView(buildActionRow(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Tab bar (Crop / Draw / Tune)
-        bottomPanel.addView(buildTabBar(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        busyShield = new View(this);
+        busyShield.setBackgroundColor(0x66000000);
+        busyShield.setClickable(true);
+        busyShield.setVisibility(View.GONE);
+        root.addView(busyShield, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        progress = new ProgressBar(this);
+        progress.setVisibility(View.GONE);
+        root.addView(progress, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
 
         setContentView(root);
+        Ui.padForSystemBars(root);
 
-        // Apply window insets so bottom panel is above the navigation bar
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(0, 0, 0, systemBars.bottom);
-            return insets;
-        });
-
-        // Select Tune tab by default
-        selectTab(tuneTab);
-
-        // Load the image
-        loadImage();
-
-        // Fit TextureView to bitmap aspect ratio after layout
-        root.post(() -> {
-            if (sourceBitmap == null) return;
-            float bitmapAspect = (float) sourceBitmap.getWidth() / sourceBitmap.getHeight();
-            int availW = root.getWidth();
-            int availH = root.getHeight() - dp(BOTTOM_PANEL_HEIGHT);
-            if (availW <= 0 || availH <= 0) return;
-            float areaAspect = (float) availW / availH;
-
-            int newW, newH;
-            if (bitmapAspect > areaAspect) {
-                newW = availW;
-                newH = (int) (availW / bitmapAspect);
-            } else {
-                newH = availH;
-                newW = (int) (availH * bitmapAspect);
-            }
-
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewView.getLayoutParams();
-            lp.width = newW;
-            lp.height = newH;
-            lp.gravity = Gravity.CENTER_HORIZONTAL;
-            lp.topMargin = (availH - newH) / 2;
-            lp.bottomMargin = 0;
-            previewView.setLayoutParams(lp);
-        });
-
-        // Set up GL renderer when TextureView is ready
         previewView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
-            public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture surface, int width, int height) {
-                renderer = new FilterRenderer(previewView, filterParams);
-                if (sourceBitmap != null) {
-                    renderer.setSourceBitmap(sourceBitmap);
-                }
-                renderer.start();
+            public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+                startRenderer();
             }
+
             @Override
-            public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture surface, int width, int height) {}
+            public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
+                if (renderer != null) renderer.onSurfaceSizeChanged(width, height);
+            }
+
             @Override
-            public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture surface) {
-                if (renderer != null) {
-                    renderer.release();
-                }
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                if (renderer != null) renderer.release();
+                renderer = null;
                 return true;
             }
+
             @Override
-            public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture surface) {}
+            public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+            }
         });
-    }
 
-    private ScrollView buildTunePanel() {
-        ScrollView scrollView = new ScrollView(this);
-        scrollView.setVerticalScrollBarEnabled(false);
-
-        LinearLayout tuneList = new LinearLayout(this);
-        tuneList.setOrientation(LinearLayout.VERTICAL);
-        tuneList.setPadding(0, dp(4), 0, dp(4));
-        scrollView.addView(tuneList, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        tuneRows = new TuneToolRow[TOOL_NAMES.length];
-        for (int i = 0; i < TOOL_NAMES.length; i++) {
-            boolean centered = i <= 5;
-            float initialValue = getToolValue(i);
-            TuneToolRow row = new TuneToolRow(this, i, TOOL_NAMES[i], centered,
-                    initialValue, (toolIndex, value) -> {
-                setToolValue(toolIndex, value);
-                if (renderer != null) {
-                    renderer.requestRender();
-                }
-            });
-            tuneRows[i] = row;
-            tuneList.addView(row, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        session = EditSession.get();
+        if (savedInstanceState != null && session != null && session.base != null) {
+            onSessionReady(savedInstanceState.getBoolean("unsaved"));
+        } else {
+            loadImage();
         }
-
-        return scrollView;
-    }
-
-    private LinearLayout buildActionRow() {
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setGravity(Gravity.CENTER);
-        actionRow.setPadding(0, dp(4), 0, dp(4));
-
-        TextView cancelBtn = createActionButton("Cancel");
-        cancelBtn.setOnClickListener(v -> finish());
-        actionRow.addView(cancelBtn);
-
-        View spacer = new View(this);
-        actionRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-
-        TextView resetBtn = createActionButton("Reset");
-        resetBtn.setOnClickListener(v -> {
-            filterParams.reset();
-            for (TuneToolRow row : tuneRows) {
-                row.resetValue();
-            }
-            if (renderer != null) {
-                renderer.requestRender();
-            }
-        });
-        actionRow.addView(resetBtn);
-
-        View spacer2 = new View(this);
-        actionRow.addView(spacer2, new LinearLayout.LayoutParams(0, 1, 1));
-
-        TextView doneBtn = createActionButton("Save");
-        doneBtn.setTextColor(0xFF4FC3F7);
-        doneBtn.setOnClickListener(v -> saveResult());
-        actionRow.addView(doneBtn);
-
-        return actionRow;
-    }
-
-    private LinearLayout buildTabBar() {
-        LinearLayout tabBar = new LinearLayout(this);
-        tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        tabBar.setGravity(Gravity.CENTER);
-        tabBar.setBackgroundColor(0x20FFFFFF);
-
-        // Tab order matches Telegram: Crop, Draw (Paint), Tune (Settings)
-        cropTab = createTabIcon(R.drawable.ic_tab_crop);
-        cropTab.setOnClickListener(v -> {
-            selectTab(cropTab);
-            launchCrop();
-        });
-        tabBar.addView(cropTab, new LinearLayout.LayoutParams(0, dp(48), 1));
-
-        drawTab = createTabIcon(R.drawable.ic_tab_draw);
-        drawTab.setOnClickListener(v -> {
-            selectTab(drawTab);
-            launchPaint();
-        });
-        tabBar.addView(drawTab, new LinearLayout.LayoutParams(0, dp(48), 1));
-
-        tuneTab = createTabIcon(R.drawable.ic_tab_tune);
-        tuneTab.setOnClickListener(v -> selectTab(tuneTab));
-        tabBar.addView(tuneTab, new LinearLayout.LayoutParams(0, dp(48), 1));
-
-        return tabBar;
-    }
-
-    private ImageView createTabIcon(int drawableRes) {
-        ImageView icon = new ImageView(this);
-        icon.setScaleType(ImageView.ScaleType.CENTER);
-        icon.setImageResource(drawableRes);
-        icon.setPadding(0, dp(4), 0, dp(4));
-        return icon;
-    }
-
-    private void selectTab(ImageView selected) {
-        cropTab.setColorFilter(null);
-        drawTab.setColorFilter(null);
-        tuneTab.setColorFilter(null);
-        selected.setColorFilter(0xFF4FC3F7, PorterDuff.Mode.SRC_IN);
-    }
-
-    private void launchCrop() {
-        if (imageUri == null) return;
-        Intent cropIntent = new Intent(this, CropActivity.class);
-        cropIntent.putExtra(CropActivity.EXTRA_IMAGE_URI, imageUri);
-        startActivityForResult(cropIntent, REQUEST_CROP);
-    }
-
-    private void launchPaint() {
-        if (imageUri == null) return;
-        Intent paintIntent = new Intent(this, PaintActivity.class);
-        paintIntent.putExtra(PaintActivity.EXTRA_IMAGE_URI, imageUri);
-        startActivityForResult(paintIntent, REQUEST_PAINT);
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode == RESULT_OK && data != null) {
-            String path = null;
-            if (requestCode == REQUEST_CROP) {
-                path = data.getStringExtra(CropActivity.EXTRA_RESULT_PATH);
-            } else if (requestCode == REQUEST_PAINT) {
-                path = data.getStringExtra(PaintActivity.EXTRA_RESULT_PATH);
-            }
-            if (path != null) {
-                Bitmap result = BitmapFactory.decodeFile(path);
-                if (result != null) {
-                    if (sourceBitmap != null) sourceBitmap.recycle();
-                    sourceBitmap = result;
-                    if (renderer != null) {
-                        renderer.setSourceBitmap(sourceBitmap);
-                        renderer.requestRender();
-                    }
-                    imageUri = Uri.fromFile(new java.io.File(path));
-                }
-            }
-        }
-        // Return to Tune tab after Crop/Draw
-        selectTab(tuneTab);
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("unsaved", unsaved);
     }
 
+    // ------------------------------------------------------------- loading
+
     private void loadImage() {
-        Intent intent = getIntent();
-        if (intent == null) return;
-
-        imageUri = intent.getParcelableExtra(EXTRA_IMAGE_URI);
-        if (imageUri == null) return;
-
-        sourceBitmap = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), imageUri);
-        if (sourceBitmap == null) {
-            Toast.makeText(this, "Failed to load image", Toast.LENGTH_SHORT).show();
+        Uri uri = getIntent() != null ? getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
+        if (uri == null) {
             finish();
+            return;
         }
+        setBusy(true);
+        new Thread(() -> {
+            Bitmap bitmap;
+            try {
+                bitmap = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), uri);
+            } catch (OutOfMemoryError e) {
+                bitmap = null;
+            }
+            final Bitmap result = bitmap;
+            main.post(() -> {
+                if (isFinishing()) return;
+                setBusy(false);
+                if (result == null) {
+                    Toast.makeText(this, "Couldn't open this photo", Toast.LENGTH_SHORT).show();
+                    finish();
+                    return;
+                }
+                session = EditSession.start(result);
+                onSessionReady(false);
+            });
+        }, "ImgEdtDecode").start();
+    }
+
+    private void onSessionReady(boolean wasUnsaved) {
+        params = session.params;
+        unsaved = wasUnsaved;
+        blurControl.setParams(params);
+        blurControl.setListener(this::render);
+        buildPanels();
+        showPanel(PANEL_TOOLS);
+        selectTab(tuneTab);
+        layoutPreview();
+        startRenderer();
+    }
+
+    private void startRenderer() {
+        if (renderer != null || session == null || session.base == null) return;
+        if (!previewView.isAvailable()) return;
+        renderer = new FilterRenderer(previewView, params);
+        renderer.setSourceBitmap(session.base);
+        renderer.setOverlayBitmap(session.overlay);
+        renderer.start();
+    }
+
+    /** Sizes the preview to the photo's shape, centered in the free area. */
+    private void layoutPreview() {
+        if (session == null || session.base == null) return;
+        int availW = previewArea.getWidth() - dp(16);
+        int availH = previewArea.getHeight() - dp(16);
+        if (availW <= 0 || availH <= 0) return;
+        float aspect = (float) session.base.getWidth() / session.base.getHeight();
+        int w, h;
+        if (aspect > (float) availW / availH) {
+            w = availW;
+            h = Math.round(availW / aspect);
+        } else {
+            h = availH;
+            w = Math.round(availH * aspect);
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) photoFrame.getLayoutParams();
+        if (lp.width != w || lp.height != h) {
+            lp.width = w;
+            lp.height = h;
+            photoFrame.setLayoutParams(lp);
+        }
+    }
+
+    // ---------------------------------------------------------- top bar
+
+    private View buildTopBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Ui.PANEL);
+        bar.setPadding(dp(4), 0, dp(4), 0);
+
+        TextView cancel = Ui.textButton(this, "Cancel");
+        cancel.setOnClickListener(v -> confirmExit());
+        bar.addView(cancel);
+        Ui.addSpacer(bar);
+
+        TextView revert = Ui.textButton(this, "Revert");
+        revert.setOnClickListener(v -> confirmRevert());
+        bar.addView(revert);
+
+        TextView share = Ui.textButton(this, "Share");
+        share.setOnClickListener(v -> share());
+        bar.addView(share);
+
+        TextView save = Ui.textButton(this, "Save");
+        save.setTextColor(Ui.ACCENT);
+        save.setOnClickListener(v -> save());
+        bar.addView(save);
+        return bar;
+    }
+
+    // -------------------------------------------------------- tab bar
+
+    private View buildTabBar() {
+        LinearLayout tabBar = new LinearLayout(this);
+        tabBar.setGravity(Gravity.CENTER);
+        tabBar.setBackgroundColor(0x20FFFFFF);
+
+        cropTab = Ui.iconButton(this, R.drawable.ic_tab_crop);
+        cropTab.setContentDescription("Crop and rotate");
+        cropTab.setOnClickListener(v -> openScreen(REQUEST_CROP));
+        tabBar.addView(cropTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+
+        tuneTab = Ui.iconButton(this, R.drawable.ic_tab_tune);
+        tuneTab.setContentDescription("Adjust");
+        tuneTab.setOnClickListener(v -> selectTab(tuneTab));
+        tabBar.addView(tuneTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+
+        drawTab = Ui.iconButton(this, R.drawable.ic_tab_draw);
+        drawTab.setContentDescription("Draw, text and stickers");
+        drawTab.setOnClickListener(v -> openScreen(REQUEST_PAINT));
+        tabBar.addView(drawTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        return tabBar;
+    }
+
+    private void selectTab(ImageView selected) {
+        for (ImageView t : new ImageView[]{cropTab, drawTab, tuneTab}) {
+            t.setColorFilter(t == selected ? Ui.ACCENT : Color.WHITE, PorterDuff.Mode.SRC_IN);
+        }
+    }
+
+    // ------------------------------------------------------ tune panels
+
+    private View buildPanelTabs() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
+        String[] names = {"Tools", "Tint", "Curves", "Blur"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView tv = Ui.textButton(this, names[i]);
+            tv.setOnClickListener(v -> showPanel(index));
+            panelTabs[i] = tv;
+            row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        return row;
+    }
+
+    private void buildPanels() {
+        panelContent.removeAllViews();
+        panels[PANEL_TOOLS] = buildToolsPanel();
+        panels[PANEL_TINT] = buildTintPanel();
+        panels[PANEL_CURVES] = buildCurvesPanel();
+        panels[PANEL_BLUR] = buildBlurPanel();
+        for (View p : panels) {
+            p.setVisibility(View.GONE);
+            panelContent.addView(p, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    private void showPanel(int index) {
+        selectTab(tuneTab);
+        for (int i = 0; i < panels.length; i++) {
+            if (panels[i] != null) panels[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+            panelTabs[i].setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+        }
+        blurControl.setActive(index == PANEL_BLUR);
+    }
+
+    private View buildToolsPanel() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(4), 0, dp(4));
+        scroll.addView(list);
+
+        toolRows = new TuneToolRow[TOOL_NAMES.length];
+        for (int i = 0; i < TOOL_NAMES.length; i++) {
+            TuneToolRow row = new TuneToolRow(this, i, TOOL_NAMES[i], TOOL_CENTERED[i], getToolValue(i),
+                    (tool, value) -> {
+                        setToolValue(tool, value);
+                        if (tool == 0 && renderer != null) renderer.markToneDirty();
+                        render();
+                    });
+            toolRows[i] = row;
+            list.addView(row, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        return scroll;
     }
 
     private float getToolValue(int index) {
         switch (index) {
-            case 0: return filterParams.exposureValue;
-            case 1: return filterParams.contrastValue;
-            case 2: return filterParams.saturationValue;
-            case 3: return filterParams.warmthValue;
-            case 4: return filterParams.highlightsValue;
-            case 5: return filterParams.shadowsValue;
-            case 6: return filterParams.sharpenValue;
-            case 7: return filterParams.fadeValue;
-            case 8: return filterParams.grainValue;
-            case 9: return filterParams.vignetteValue;
+            case 0: return params.enhanceValue;
+            case 1: return params.exposureValue;
+            case 2: return params.contrastValue;
+            case 3: return params.saturationValue;
+            case 4: return params.warmthValue;
+            case 5: return params.fadeValue;
+            case 6: return params.highlightsValue;
+            case 7: return params.shadowsValue;
+            case 8: return params.vignetteValue;
+            case 9: return params.grainValue;
+            case 10: return params.sharpenValue;
             default: return 0;
         }
     }
 
     private void setToolValue(int index, float value) {
         switch (index) {
-            case 0: filterParams.exposureValue = value; break;
-            case 1: filterParams.contrastValue = value; break;
-            case 2: filterParams.saturationValue = value; break;
-            case 3: filterParams.warmthValue = value; break;
-            case 4: filterParams.highlightsValue = value; break;
-            case 5: filterParams.shadowsValue = value; break;
-            case 6: filterParams.sharpenValue = value; break;
-            case 7: filterParams.fadeValue = value; break;
-            case 8: filterParams.grainValue = value; break;
-            case 9: filterParams.vignetteValue = value; break;
+            case 0: params.enhanceValue = value; break;
+            case 1: params.exposureValue = value; break;
+            case 2: params.contrastValue = value; break;
+            case 3: params.saturationValue = value; break;
+            case 4: params.warmthValue = value; break;
+            case 5: params.fadeValue = value; break;
+            case 6: params.highlightsValue = value; break;
+            case 7: params.shadowsValue = value; break;
+            case 8: params.vignetteValue = value; break;
+            case 9: params.grainValue = value; break;
+            case 10: params.sharpenValue = value; break;
         }
     }
 
-    private void saveResult() {
-        if (renderer == null || sourceBitmap == null) return;
+    private View buildTintPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), dp(8));
 
-        Bitmap result = renderer.renderToBitmap();
-        if (result == null) {
-            Toast.makeText(this, "Failed to render image", Toast.LENGTH_SHORT).show();
+        box.addView(label("Shadows"));
+        shadowTintRow = new LinearLayout(this);
+        box.addView(shadowTintRow);
+        shadowIntensity = intensityBar(true);
+        box.addView(shadowIntensity);
+
+        box.addView(label("Highlights"));
+        highlightTintRow = new LinearLayout(this);
+        box.addView(highlightTintRow);
+        highlightIntensity = intensityBar(false);
+        box.addView(highlightIntensity);
+
+        refreshTintRows();
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        return scroll;
+    }
+
+    private TextView label(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(0xCCFFFFFF);
+        tv.setPadding(0, dp(4), 0, dp(4));
+        return tv;
+    }
+
+    private SeekBar intensityBar(boolean shadows) {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(100);
+        bar.setProgress(Math.round(shadows ? params.shadowsTintIntensity : params.highlightsTintIntensity));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                if (!fromUser) return;
+                if (shadows) params.shadowsTintIntensity = p;
+                else params.highlightsTintIntensity = p;
+                render();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+            }
+        });
+        return bar;
+    }
+
+    private void refreshTintRows() {
+        fillTintRow(shadowTintRow, FilterParams.SHADOW_TINTS, params.shadowsTintColor, true);
+        fillTintRow(highlightTintRow, FilterParams.HIGHLIGHT_TINTS, params.highlightsTintColor, false);
+        shadowIntensity.setEnabled(params.shadowsTintColor != 0);
+        highlightIntensity.setEnabled(params.highlightsTintColor != 0);
+        shadowIntensity.setProgress(Math.round(params.shadowsTintIntensity));
+        highlightIntensity.setProgress(Math.round(params.highlightsTintIntensity));
+    }
+
+    private void fillTintRow(LinearLayout row, int[] colors, int selected, boolean shadows) {
+        row.removeAllViews();
+        for (int color : colors) {
+            View sw = new View(this);
+            boolean isSel = color == selected;
+            int fill = color == 0 ? 0x30FFFFFF : color;
+            sw.setBackground(Ui.circle(fill, isSel ? Color.WHITE : 0x40FFFFFF, dp(isSel ? 3 : 1)));
+            sw.setContentDescription(color == 0 ? "No tint" : "Tint color");
+            sw.setOnClickListener(v -> {
+                if (shadows) params.shadowsTintColor = color;
+                else params.highlightsTintColor = color;
+                refreshTintRows();
+                render();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            lp.rightMargin = dp(10);
+            row.addView(sw, lp);
+        }
+    }
+
+    private View buildCurvesPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout channels = new LinearLayout(this);
+        channels.setGravity(Gravity.CENTER);
+        String[] names = {"All", "Red", "Green", "Blue"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView tv = Ui.textButton(this, names[i]);
+            tv.setOnClickListener(v -> selectCurve(index));
+            curveChannelButtons[i] = tv;
+            channels.addView(tv);
+        }
+        TextView reset = Ui.textButton(this, "Reset");
+        reset.setOnClickListener(v -> {
+            params.curveLuminance.reset();
+            params.curveRed.reset();
+            params.curveGreen.reset();
+            params.curveBlue.reset();
+            curvesView.invalidate();
+            if (renderer != null) renderer.markToneDirty();
+            unsaved = true;
+        });
+        channels.addView(reset);
+        box.addView(channels, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+
+        curvesView = new CurvesView(this);
+        curvesView.setListener(() -> {
+            unsaved = true;
+            if (renderer != null) renderer.markToneDirty();
+        });
+        box.addView(curvesView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        selectCurve(0);
+        return box;
+    }
+
+    private void selectCurve(int index) {
+        CurveChannel[] curves = {params.curveLuminance, params.curveRed, params.curveGreen, params.curveBlue};
+        int[] colors = {Color.WHITE, 0xFFFF6B6B, 0xFF6BDB7B, 0xFF6BA8FF};
+        curvesView.setCurve(curves[index], colors[index]);
+        for (int i = 0; i < curveChannelButtons.length; i++) {
+            curveChannelButtons[i].setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+        }
+    }
+
+    private View buildBlurPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
+        String[] names = {"Off", "Radial", "Linear"};
+        int[] types = {FilterParams.BLUR_OFF, FilterParams.BLUR_RADIAL, FilterParams.BLUR_LINEAR};
+        for (int i = 0; i < names.length; i++) {
+            final int type = types[i];
+            TextView tv = Ui.textButton(this, names[i]);
+            tv.setOnClickListener(v -> {
+                params.blurType = type;
+                refreshBlurButtons();
+                blurControl.invalidate();
+                render();
+            });
+            blurButtons[i] = tv;
+            row.addView(tv);
+        }
+        box.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        TextView hint = label("Drag on the photo to move the sharp area. Pinch to resize; twist to turn the linear band.");
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(dp(24), dp(8), dp(24), 0);
+        box.addView(hint);
+        refreshBlurButtons();
+        return box;
+    }
+
+    private void refreshBlurButtons() {
+        for (int i = 0; i < blurButtons.length; i++) {
+            blurButtons[i].setTextColor(i == params.blurType ? Ui.ACCENT : Color.WHITE);
+        }
+    }
+
+    private void render() {
+        unsaved = true;
+        if (renderer != null) renderer.requestRender();
+    }
+
+    // --------------------------------------------------- compare (hold)
+
+    private boolean onPreviewTouch(View v, MotionEvent e) {
+        if (blurControl.isActive() && params != null && params.blurType != FilterParams.BLUR_OFF) {
+            return false;
+        }
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                main.postDelayed(compareOn, 120);
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                main.removeCallbacks(compareOn);
+                if (renderer != null) renderer.setCompareMode(false);
+                return true;
+        }
+        return true;
+    }
+
+    // --------------------------------------------------- crop and draw
+
+    private void openScreen(int request) {
+        if (busy || renderer == null || session == null) return;
+        setBusy(true);
+        FilterRenderer r = renderer;
+        new Thread(() -> {
+            Bitmap withOverlay = r.renderToBitmap(SCREEN_PREVIEW_SIDE, true);
+            Bitmap withoutOverlay = request == REQUEST_PAINT && session.overlay != null
+                    ? r.renderToBitmap(SCREEN_PREVIEW_SIDE, false) : withOverlay;
+            main.post(() -> {
+                setBusy(false);
+                if (isFinishing()) return;
+                session.preview = withOverlay;
+                session.previewNoOverlay = withoutOverlay;
+                Class<?> target = request == REQUEST_CROP ? CropActivity.class : PaintActivity.class;
+                selectTab(request == REQUEST_CROP ? cropTab : drawTab);
+                startActivityForResult(new Intent(this, target), request);
+                overridePendingTransition(0, 0);
+            });
+        }, "ImgEdtPreview").start();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (session == null) return;
+        session.clearPreviews();
+        if (resultCode == RESULT_OK) {
+            unsaved = true;
+            if (renderer != null) {
+                renderer.setSourceBitmap(session.base);
+                renderer.setOverlayBitmap(session.overlay);
+            }
+            layoutPreview();
+        }
+        selectTab(tuneTab);
+    }
+
+    // ---------------------------------------------------- save / share
+
+    private void save() {
+        if (busy || renderer == null) return;
+        if (ImageUtils.needsLegacyWritePermission()
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingSave = true;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_WRITE_PERMISSION);
             return;
         }
+        export(false);
+    }
 
-        try {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Images.Media.DISPLAY_NAME, "edited_" + System.currentTimeMillis() + ".jpg");
-            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/PhotoEditor");
-
-            Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-            if (uri != null) {
-                OutputStream os = getContentResolver().openOutputStream(uri);
-                if (os != null) {
-                    result.compress(Bitmap.CompressFormat.JPEG, 95, os);
-                    os.close();
-                    Toast.makeText(this, "Photo saved to gallery", Toast.LENGTH_SHORT).show();
-                }
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, "Failed to save: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-        } finally {
-            result.recycle();
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        if (requestCode == REQUEST_WRITE_PERMISSION) {
+            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted && pendingSave) export(false);
+            else if (!granted) Toast.makeText(this, "Saving needs access to your photos", Toast.LENGTH_SHORT).show();
+            pendingSave = false;
         }
     }
 
-    private TextView createActionButton(String text) {
-        TextView btn = new TextView(this);
-        btn.setText(text);
-        btn.setTextColor(Color.WHITE);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        btn.setPadding(dp(20), dp(8), dp(20), dp(8));
-        btn.setGravity(Gravity.CENTER);
-        return btn;
+    private void share() {
+        if (busy || renderer == null) return;
+        export(true);
     }
 
-    private int dp(float value) {
-        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
-                getResources().getDisplayMetrics());
+    private void export(boolean forShare) {
+        setBusy(true);
+        FilterRenderer r = renderer;
+        new Thread(() -> {
+            String error = null;
+            Uri uri = null;
+            Bitmap result = null;
+            try {
+                result = r.renderToBitmap(0, true);
+                if (result == null) {
+                    error = "Couldn't render the photo";
+                } else if (forShare) {
+                    uri = ImageUtils.writeShareFile(this, result);
+                } else {
+                    uri = ImageUtils.saveToGallery(this, result);
+                }
+            } catch (Exception e) {
+                error = forShare ? "Couldn't prepare the photo to share" : "Couldn't save the photo";
+            } catch (OutOfMemoryError e) {
+                error = "Not enough memory for this photo";
+            } finally {
+                if (result != null) result.recycle();
+            }
+            final String err = error;
+            final Uri out = uri;
+            main.post(() -> {
+                setBusy(false);
+                if (isFinishing()) return;
+                if (err != null) {
+                    Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                unsaved = false;
+                if (forShare) {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("image/jpeg");
+                    send.putExtra(Intent.EXTRA_STREAM, out);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "Share photo"));
+                } else {
+                    Toast.makeText(this, "Saved to Pictures/" + ImageUtils.SAVE_FOLDER, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "ImgEdtExport").start();
+    }
+
+    private void setBusy(boolean b) {
+        busy = b;
+        progress.setVisibility(b ? View.VISIBLE : View.GONE);
+        busyShield.setVisibility(b ? View.VISIBLE : View.GONE);
+    }
+
+    // ------------------------------------------------ revert and exit
+
+    private void confirmRevert() {
+        if (session == null || busy) return;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("Undo all edits and go back to the original photo?")
+                .setPositiveButton("Revert", (d, w) -> {
+                    session.end();
+                    if (renderer != null) renderer.release();
+                    renderer = null;
+                    loadImage(); // starts a new renderer once the photo is loaded
+                })
+                .setNegativeButton("Keep", null)
+                .show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        confirmExit();
+    }
+
+    private void confirmExit() {
+        if (!unsaved) {
+            finish();
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("Discard your edits?")
+                .setPositiveButton("Discard", (d, w) -> finish())
+                .setNegativeButton("Keep editing", null)
+                .show();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        main.removeCallbacksAndMessages(null);
+        if (isFinishing()) {
+            if (renderer != null) renderer.release();
+            renderer = null;
+            EditSession.end();
+        }
+    }
+
+    private int dp(float v) {
+        return Ui.dp(this, v);
     }
 }
