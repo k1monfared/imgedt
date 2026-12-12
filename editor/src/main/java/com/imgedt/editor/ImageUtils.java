@@ -106,6 +106,31 @@ public final class ImageUtils {
         return (float) maxSide / longest;
     }
 
+    private static int queryMediaOrientation(ContentResolver resolver, Uri uri) {
+        try (android.database.Cursor c = resolver.query(uri,
+                new String[]{android.provider.MediaStore.Images.ImageColumns.ORIENTATION},
+                null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getInt(0);
+        } catch (RuntimeException ignored) {
+            // Not a media store item, or the column is missing
+        }
+        return 0;
+    }
+
+    /** Maps a clockwise angle to the matching EXIF orientation value. */
+    static int exifFromDegrees(int degrees) {
+        switch (((degrees % 360) + 360) % 360) {
+            case 90:
+                return ExifInterface.ORIENTATION_ROTATE_90;
+            case 180:
+                return ExifInterface.ORIENTATION_ROTATE_180;
+            case 270:
+                return ExifInterface.ORIENTATION_ROTATE_270;
+            default:
+                return ExifInterface.ORIENTATION_NORMAL;
+        }
+    }
+
     private static int readExifOrientation(ContentResolver resolver, Uri uri) {
         int orientation = ExifInterface.ORIENTATION_NORMAL;
         try {
@@ -119,6 +144,9 @@ public final class ImageUtils {
             } else if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
                 orientation = new ExifInterface(uri.getPath()).getAttributeInt(
                         ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            } else if ("content".equals(uri.getScheme())) {
+                // Android 5 and 6 can't read EXIF from a stream; the media store keeps the angle
+                orientation = exifFromDegrees(queryMediaOrientation(resolver, uri));
             }
         } catch (Exception ignored) {
         }
@@ -161,13 +189,42 @@ public final class ImageUtils {
         return Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < 29;
     }
 
+    /** Writes a photo's bytes to a stream. */
+    interface JpegWriter {
+        void write(OutputStream out) throws IOException;
+    }
+
     /**
      * Save a bitmap as JPEG to Pictures/ImgEdt. Works on every API level:
      * MediaStore with RELATIVE_PATH on API 29+, a plain file plus a media scan below.
      * Returns the saved item's URI, or throws on failure.
      */
     public static Uri saveToGallery(Context context, Bitmap bitmap) throws IOException {
-        String name = "IMG_" + System.currentTimeMillis() + ".jpg";
+        return saveToGallery(context, out -> {
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+                throw new IOException("Could not write image");
+            }
+        });
+    }
+
+    /**
+     * Copies an already-encoded JPEG (such as an edited photo in the share folder)
+     * to Pictures/ImgEdt byte for byte, without decoding it again.
+     */
+    public static Uri copyToGallery(Context context, Uri source) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        return saveToGallery(context, out -> {
+            try (InputStream in = resolver.openInputStream(source)) {
+                if (in == null) throw new IOException("Could not read " + source);
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+        });
+    }
+
+    private static Uri saveToGallery(Context context, JpegWriter writer) throws IOException {
+        String name = "IMG_" + System.currentTimeMillis() + "_" + (SAVE_COUNTER++ % 1000) + ".jpg";
         ContentResolver resolver = context.getContentResolver();
 
         if (Build.VERSION.SDK_INT >= 29) {
@@ -180,10 +237,9 @@ public final class ImageUtils {
             Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
             if (uri == null) throw new IOException("Could not create gallery entry");
             try (OutputStream os = resolver.openOutputStream(uri)) {
-                if (os == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, 95, os)) {
-                    throw new IOException("Could not write image");
-                }
-            } catch (IOException e) {
+                if (os == null) throw new IOException("Could not write image");
+                writer.write(os);
+            } catch (IOException | RuntimeException e) {
                 resolver.delete(uri, null, null);
                 throw e;
             }
@@ -198,30 +254,48 @@ public final class ImageUtils {
         if (!dir.exists() && !dir.mkdirs()) throw new IOException("Could not create folder");
         File file = new File(dir, name);
         try (FileOutputStream fos = new FileOutputStream(file)) {
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)) {
-                throw new IOException("Could not write image");
-            }
+            writer.write(fos);
+        } catch (IOException | RuntimeException e) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+            throw e;
         }
         MediaScannerConnection.scanFile(context, new String[]{file.getAbsolutePath()},
                 new String[]{"image/jpeg"}, null);
         return Uri.fromFile(file);
     }
 
-    /**
-     * Write a bitmap to the private share folder and return a content URI that
-     * other apps can read through {@link ShareProvider}.
-     */
-    public static Uri writeShareFile(Context context, Bitmap bitmap) throws IOException {
-        File dir = ShareProvider.shareDir(context);
-        // Keep only the latest shared file
-        File[] old = dir.listFiles();
-        if (old != null) {
-            for (File f : old) {
+    private static int SAVE_COUNTER = 0;
+
+    /** Share files are kept a day, long enough for the receiving app to read them. */
+    static final long SHARE_FILE_MAX_AGE_MS = 24L * 60 * 60 * 1000;
+
+    static boolean isStaleShareFile(long lastModified, long now) {
+        return now - lastModified > SHARE_FILE_MAX_AGE_MS;
+    }
+
+    /** Deletes share files older than a day. */
+    public static void pruneShareFiles(Context context) {
+        File[] old = ShareProvider.shareDir(context).listFiles();
+        if (old == null) return;
+        long now = System.currentTimeMillis();
+        for (File f : old) {
+            if (isStaleShareFile(f.lastModified(), now)) {
                 //noinspection ResultOfMethodCallIgnored
                 f.delete();
             }
         }
-        File file = new File(dir, "IMG_" + System.currentTimeMillis() + ".jpg");
+    }
+
+    /**
+     * Writes a JPEG into the private share folder and returns a content URI that
+     * other apps can be granted. Earlier files from today are kept, so several
+     * edited photos can be shared together.
+     */
+    public static Uri writeShareFile(Context context, Bitmap bitmap) throws IOException {
+        pruneShareFiles(context);
+        File dir = ShareProvider.shareDir(context);
+        File file = File.createTempFile("IMG_" + System.currentTimeMillis() + "_", ".jpg", dir);
         try (FileOutputStream fos = new FileOutputStream(file)) {
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)) {
                 throw new IOException("Could not write image");
