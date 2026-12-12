@@ -65,7 +65,7 @@ Sliders in Telegram's order. Changes appear instantly as you drag. Hold the phot
 - Emoji stickers
 - Shapes, text and stickers can be moved, resized, turned, mirrored and deleted until you press Done
 - 14-color palette plus a custom color picker, adjustable size
-- Unlimited undo and redo
+- Unlimited undo and redo, and everything drawn stays editable when you open Draw again (until a crop)
 - Drawings sit on their own layer above the photo, so adjustments never recolor them
 
 ### App
@@ -85,7 +85,6 @@ Sliders in Telegram's order. Changes appear instantly as you drag. Hold the phot
 
 - Skin smoothing and the blur brush
 - Telegram's own sticker packs (emoji are used instead)
-- Editing shapes, text and stickers after leaving the Draw screen
 
 ---
 
@@ -157,7 +156,6 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 - Blur brush
 
 ### Medium Term
-- Keep entities editable after leaving the Draw screen
 
 ### Long Term
 - Package editor module as standalone AAR for library distribution

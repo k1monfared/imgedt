@@ -1,5 +1,8 @@
 package com.imgedt.editor.paint;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * One thing drawn on the photo's drawing layer. All coordinates are in photo
  * pixels, so the same operations render at preview size and at full size.
@@ -7,6 +10,18 @@ package com.imgedt.editor.paint;
 public abstract class DrawOp {
 
     public int color;
+
+    /** An independent copy, so the Draw screen can change it without touching the kept drawing. */
+    public abstract DrawOp copy();
+
+    /** Copies every operation in order. */
+    public static List<DrawOp> copyAll(List<DrawOp> ops) {
+        List<DrawOp> out = new ArrayList<>();
+        if (ops != null) {
+            for (DrawOp op : ops) out.add(op.copy());
+        }
+        return out;
+    }
 
     /** A freehand line made with one of the brushes. */
     public static final class Stroke extends DrawOp {
@@ -56,6 +71,14 @@ public abstract class DrawOp {
         public float lastY() {
             return points[count - 1];
         }
+
+        @Override
+        public Stroke copy() {
+            Stroke s = new Stroke(brush, color, width);
+            s.points = points.clone();
+            s.count = count;
+            return s;
+        }
     }
 
     /** A rectangle, ellipse, star or straight arrow dragged from one corner to another. */
@@ -78,16 +101,35 @@ public abstract class DrawOp {
             x0 = x1 = x;
             y0 = y1 = y;
         }
+
+        @Override
+        public Shape copy() {
+            Shape s = new Shape(type, color, width, filled, x0, y0);
+            s.x1 = x1;
+            s.y1 = y1;
+            return s;
+        }
     }
 
     /** Text or an emoji sticker that can be moved, scaled and rotated. */
-    public static class Entity extends DrawOp {
+    public abstract static class Entity extends DrawOp {
         public float cx, cy;
         /** Text size in photo pixels. */
         public float size;
         /** Degrees, clockwise. */
         public float rotation;
         public boolean mirrored;
+
+        /** Copies the position, size, turn, mirror and color into another entity. */
+        <T extends Entity> T copyPlaceInto(T e) {
+            e.color = color;
+            e.cx = cx;
+            e.cy = cy;
+            e.size = size;
+            e.rotation = rotation;
+            e.mirrored = mirrored;
+            return e;
+        }
     }
 
     public static final class Text extends Entity {
@@ -106,9 +148,26 @@ public abstract class DrawOp {
         public int font = FONT_SANS;
         /** -1 left, 0 center, 1 right. */
         public int align = 0;
+
+        @Override
+        public Text copy() {
+            Text t = copyPlaceInto(new Text());
+            t.text = text;
+            t.style = style;
+            t.font = font;
+            t.align = align;
+            return t;
+        }
     }
 
     public static final class Sticker extends Entity {
         public String emoji;
+
+        @Override
+        public Sticker copy() {
+            Sticker st = copyPlaceInto(new Sticker());
+            st.emoji = emoji;
+            return st;
+        }
     }
 }

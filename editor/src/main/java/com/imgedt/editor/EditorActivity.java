@@ -281,6 +281,7 @@ public class EditorActivity extends Activity {
                 }
                 session = EditSession.start(b);
                 session.overlay = o;
+                session.drawingBase = o; // drawings come back flat after Android closes the app
                 session.baseEdited = edited;
                 session.params.restoreState(floats, ints);
                 sessionToken = token;

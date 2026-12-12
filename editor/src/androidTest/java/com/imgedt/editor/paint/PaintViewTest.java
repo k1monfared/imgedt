@@ -13,6 +13,9 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -182,5 +185,47 @@ public class PaintViewTest {
         MotionEvent up = MotionEvent.obtain(now, now + 32, MotionEvent.ACTION_UP, x1, y1, 0);
         paintView.onTouchEvent(up);
         up.recycle();
+    }
+
+    @Test
+    public void earlierTextComesBackEditableWithoutTouchingTheKeptCopy() {
+        DrawOp.Text text = new DrawOp.Text();
+        text.text = "Hello";
+        text.cx = 50;
+        text.cy = 50;
+        text.size = 20;
+        text.color = Color.RED;
+        List<DrawOp> kept = new ArrayList<>();
+        kept.add(text);
+
+        paintView.setPhoto(100, 100, null, null, kept);
+        assertFalse("reopening is not a change", paintView.hasChanges());
+        assertTrue(paintView.canUndo());
+
+        List<DrawOp> ops = paintView.getOps();
+        assertEquals(1, ops.size());
+        DrawOp.Text again = (DrawOp.Text) ops.get(0);
+        assertEquals("Hello", again.text);
+
+        // Change the one inside the view: the kept list stays as it was until Done.
+        paintView.undo();
+        assertTrue(paintView.hasChanges());
+        assertEquals(0, paintView.getOps().size());
+        assertEquals(1, kept.size());
+        assertEquals("Hello", ((DrawOp.Text) kept.get(0)).text);
+    }
+
+    @Test
+    public void undoingEverythingStillCountsAsAChange() {
+        DrawOp.Stroke s = new DrawOp.Stroke(DrawOp.Stroke.PEN, Color.WHITE, 4f);
+        s.add(10, 10);
+        s.add(20, 20);
+        List<DrawOp> kept = new ArrayList<>();
+        kept.add(s);
+        paintView.setPhoto(100, 100, null, null, kept);
+        paintView.clearAll();
+        assertTrue(paintView.hasChanges());
+        Bitmap result = paintView.getResult();
+        assertEquals(0, Color.alpha(result.getPixel(15, 15)));
     }
 }

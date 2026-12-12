@@ -67,7 +67,9 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         paintView = new PaintView(this);
         paintView.setListener(this);
         Bitmap bg = session.previewNoOverlay != null ? session.previewNoOverlay : session.base;
-        paintView.setPhoto(session.base.getWidth(), session.base.getHeight(), bg, session.overlay);
+        // Earlier drawings come back editable; only what went through a crop is flat.
+        paintView.setPhoto(session.base.getWidth(), session.base.getHeight(), bg,
+                session.drawingBase, session.drawOps);
         paintView.setBrushSize(dp(8));
         FrameLayout.LayoutParams pvLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -407,7 +409,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         try {
             paintView.select(null);
             Bitmap layer = paintView.getResult();
-            session.setOverlay(layer);
+            session.setDrawing(layer, paintView.getOps());
             session.dirty = true;
             setResult(RESULT_OK);
             finish();

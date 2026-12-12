@@ -97,6 +97,7 @@ add_all_tests() {
     add_instrumented_test "${PKG}.SessionStoreTest"
     add_instrumented_test "${PKG}.EditRestoreTest"
     add_jvm_test "${PKG}.filter.FilterParamsStateTest"
+    add_jvm_test "${PKG}.EditSessionTest"
 }
 
 map_source_to_tests() {
@@ -180,6 +181,10 @@ map_source_to_tests() {
         FilterRendererTest.java)
             add_instrumented_test "${PKG}.filter.FilterRendererTest"
             ;;
+        EditSession.java|EditSessionTest.java)
+            add_jvm_test "${PKG}.EditSessionTest"
+            add_instrumented_test "${PKG}.EditRestoreTest"
+            ;;
         SessionStore.java|SessionStoreTest.java)
             add_instrumented_test "${PKG}.SessionStoreTest"
             add_instrumented_test "${PKG}.EditRestoreTest"
@@ -209,7 +214,7 @@ map_source_to_tests() {
 
         # Files with no tests yet
         EditorActivity.java|CropActivity.java|PaintActivity.java|\
-        CropRotationWheel.java|TuneToolRow.java|EditSession.java|ShareProvider.java|\
+        CropRotationWheel.java|TuneToolRow.java|ShareProvider.java|\
         Ui.java|CurvesView.java|BlurControlView.java|ColorPicker.java|StickerPicker.java|\
         MainActivity.java|SelectionActivity.java|MediaQuery.java|ThumbnailLoader.java|PhotoCell.java)
             SKIPPED_FILES+=("$basename")
