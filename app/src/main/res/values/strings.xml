@@ -1,4 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ImgEdt</string>
+    <string name="all_photos">All photos</string>
+    <string name="browse">Browse</string>
+    <string name="browse_description">Choose photos with the system picker</string>
+    <string name="partial_access">You allowed only some photos.</string>
+    <string name="change">Change</string>
+    <string name="no_photos">No photos here yet</string>
+    <string name="access_message">Allow access to your photos to see them here, or choose some without giving access.</string>
+    <string name="allow_access">Allow access</string>
+    <string name="open_settings">Open settings</string>
+    <string name="settings_failed">Couldn\'t open settings</string>
+    <string name="choose_photos">Choose photos</string>
+    <string name="clear">Clear</string>
+    <string name="edit">Edit</string>
+    <string name="share">Share</string>
+    <string name="share_count">Share %1$d</string>
+    <string name="save">Save</string>
+    <string name="save_count">Save %1$d</string>
+    <string name="remove">Remove</string>
+    <string name="close">Close</string>
+    <string name="selection_limit">You can pick up to %1$d photos</string>
+    <string name="no_share_app">No app found to share with</string>
+    <string name="no_picker_app">No app found to pick photos</string>
+    <string name="open_failed">Couldn\'t open these photos</string>
+    <string name="photo_position">%1$d of %2$d</string>
+    <string name="edited">Edited</string>
+    <string name="saved_count">Saved %1$d to Pictures/ImgEdt</string>
+    <string name="save_failed">Couldn\'t save some photos</string>
+    <string name="save_needs_permission">Saving needs access to your photos</string>
+    <string name="discard_message">Discard your edits to these photos?</string>
+    <string name="discard">Discard</string>
+    <string name="keep">Keep</string>
+    <plurals name="selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="share_title">
+        <item quantity="one">Share photo</item>
+        <item quantity="other">Share %1$d photos</item>
+    </plurals>
 </resources>
