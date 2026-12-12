@@ -8,6 +8,7 @@ import android.os.Parcelable;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,6 +20,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(RobolectricTestRunner.class)
+// Robolectric 4.12 runs up to API 34; the app targets 35.
+@Config(sdk = 34)
 public class ShareIntentsTest {
 
     private static final Uri A = Uri.parse("content://media/external/images/media/1");
