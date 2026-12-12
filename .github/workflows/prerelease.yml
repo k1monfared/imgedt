@@ -1,7 +1,8 @@
 name: Pre-release APK
 
-# Pushing a tag like v0.3.0-pre.1 builds a debug APK and publishes it as a
-# GitHub pre-release, so a test build can be downloaded straight to a phone.
+# Pushing a tag like v0.3.0-pre.1, or making a release with such a tag on
+# GitHub's site, builds a debug APK and attaches it to a pre-release, so a
+# test build can be downloaded straight to a phone.
 on:
   push:
     tags: ['v*-pre*']
@@ -40,4 +41,9 @@ jobs:
           - It can't install over an ImgEdt you installed before: uninstall the old app first.
           - Size: $(du -k "$APK" | cut -f1) KB.
           NOTES
-          gh release create "$TAG" "$APK" --prerelease --title "ImgEdt ${TAG} (test build)" --notes-file notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # The release was made on GitHub's site: add the APK to it.
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --prerelease --title "ImgEdt ${TAG} (test build)" --notes-file notes.md
+          fi
