@@ -44,6 +44,8 @@ public class PaintView extends View {
 
     private final List<DrawOp> ops = new ArrayList<>();
     private final List<DrawOp> redo = new ArrayList<>();
+    /** True once anything was drawn, undone or changed since the screen opened. */
+    private boolean modified;
 
     private int tool = TOOL_BRUSH;
     private int brush = DrawOp.Stroke.PEN;
@@ -99,13 +101,25 @@ public class PaintView extends View {
      * @param existingOverlay drawings made earlier at full size, may be null
      */
     public void setPhoto(int width, int height, Bitmap background, Bitmap existingOverlay) {
+        setPhoto(width, height, background, existingOverlay, null);
+    }
+
+    /**
+     * Like {@link #setPhoto(int, int, Bitmap, Bitmap)}, and puts back drawings, shapes,
+     * text and stickers from an earlier visit so they can be moved, changed or undone.
+     * The view works on copies, so cancelling leaves the earlier list as it was.
+     */
+    public void setPhoto(int width, int height, Bitmap background, Bitmap existingOverlay,
+                         List<DrawOp> earlierOps) {
         photoWidth = width;
         photoHeight = height;
         this.background = background;
         this.existingOverlay = existingOverlay;
         ops.clear();
+        ops.addAll(DrawOp.copyAll(earlierOps));
         redo.clear();
         selected = null;
+        modified = false;
         updateMatrix();
         cacheDirty = true;
         invalidate();
@@ -170,7 +184,12 @@ public class PaintView extends View {
     }
 
     public boolean hasChanges() {
-        return !ops.isEmpty();
+        return modified;
+    }
+
+    /** Copies of everything drawn, in order, for keeping it editable after Done. */
+    public List<DrawOp> getOps() {
+        return DrawOp.copyAll(ops);
     }
 
     public void undo() {
@@ -196,6 +215,7 @@ public class PaintView extends View {
     }
 
     private void changed() {
+        modified = true;
         cacheDirty = true;
         invalidate();
         if (listener != null) listener.onHistoryChanged();
@@ -234,6 +254,7 @@ public class PaintView extends View {
     }
 
     public void entityChanged() {
+        modified = true;
         invalidate();
     }
 
@@ -430,6 +451,7 @@ public class PaintView extends View {
                         lastY = p[1];
                     }
                     movedSinceDown = true;
+                    modified = true;
                     invalidate();
                 } else if (current != null) {
                     for (int h = 0; h < event.getHistorySize(); h++) {

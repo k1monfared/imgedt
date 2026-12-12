@@ -70,7 +70,7 @@
         - [x] Emoji stickers
         - [x] Move, resize, turn, mirror and delete shapes, text and stickers until Done
         - [x] 14-color palette and custom color picker
-        - [x] Unlimited undo and redo
+        - [x] Unlimited undo and redo; drawings stay editable when Draw opens again (until a crop)
         - [x] Drawings on their own layer, never recolored by adjustments
     - App:
         - [x] Gallery of all photos with albums, newest first
@@ -86,7 +86,6 @@
     - Not included yet:
         - [] Skin smoothing and blur brush
         - [] own sticker packs (emoji used instead)
-        - [] Editing shapes, text and stickers after leaving the Draw screen
 
 - Roadmap
     - Near term:
@@ -94,7 +93,6 @@
         - [] Skin smoothing (multi-pass high-pass filter with mask)
         - [] Blur brush
     - Medium term:
-        - [] Keep entities editable after leaving the Draw screen
     - Long term:
         - [] Package editor module as standalone AAR for library distribution
         - [] F-Droid submission

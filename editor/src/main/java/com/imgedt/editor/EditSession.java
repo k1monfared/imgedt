@@ -5,6 +5,10 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 
 import com.imgedt.editor.filter.FilterParams;
+import com.imgedt.editor.paint.DrawOp;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * In-memory state of the photo being edited, shared between the editor screens.
@@ -26,6 +30,16 @@ public final class EditSession {
     public Bitmap base;
     /** May be null when nothing has been drawn. */
     public Bitmap overlay;
+    /**
+     * The part of {@link #overlay} that can no longer be edited: drawings that went
+     * through a crop. Null when there is none.
+     */
+    public Bitmap drawingBase;
+    /**
+     * What was drawn on top of {@link #drawingBase}, kept as operations so shapes,
+     * text and stickers stay editable when the Draw screen opens again.
+     */
+    public List<DrawOp> drawOps = new ArrayList<>();
     /** Adjustments, tint, curves and blur. */
     public final FilterParams params = new FilterParams();
     /**
@@ -67,8 +81,21 @@ public final class EditSession {
         version++;
     }
 
+    /**
+     * Replaces the drawing layer with a flat bitmap, as crop does. The drawings in it
+     * can no longer be edited one by one, because their positions changed.
+     */
     public void setOverlay(Bitmap newOverlay) {
         overlay = newOverlay;
+        drawingBase = newOverlay;
+        drawOps = new ArrayList<>();
+        version++;
+    }
+
+    /** Sets the drawing layer from the Draw screen: the flat result and the operations in it. */
+    public void setDrawing(Bitmap rendered, List<DrawOp> ops) {
+        overlay = rendered;
+        drawOps = ops != null ? ops : new ArrayList<DrawOp>();
         version++;
     }
 
@@ -89,6 +116,8 @@ public final class EditSession {
     private void release() {
         clearPreviews();
         overlay = null;
+        drawingBase = null;
+        drawOps = new ArrayList<>();
         base = null;
     }
 }

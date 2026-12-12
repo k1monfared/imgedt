@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Shapes, text, stickers and lines stay editable after you leave the Draw screen: open Draw again to move, change, delete or undo them. Drawings become flat only after a crop or rotate.
+
 ### Fixed
 - An unsaved edit now survives Android closing the app in the background: the crop, drawings and sliders come back
 - Saved and shared photos keep the date they were taken and the camera name, so they sort in the right place in gallery apps. Location is not copied.
