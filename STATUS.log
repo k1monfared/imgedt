@@ -1,9 +1,9 @@
 - ImgEdt: Project Status
-    - Last Updated: 2026-04-01
+    - Last Updated: 2026-12-12
     - Development Mode: Claude Code
-    - Stage: POC
-    - Version: 0.1.0
-    - Next Milestone: Test on Android device, validate OpenGL rendering
+    - Stage: Beta
+    - Version: 0.2.0
+    - Next Milestone: Test 0.2.0 on physical devices, then skin smoothing and blur brush
 
 - Development Stages
     - [x] Initial Setup
@@ -18,25 +18,29 @@
             - [x] OpenGL ES 2.0 filter pipeline working
             - [x] Telegram GLSL shaders ported
             - [x] APK builds successfully
-    - [] Minimum Viable Product (MVP)
+    - [x] Minimum Viable Product (MVP)
         - Goal: First usable version with core features
         - Core features:
             - [x] Photo adjustments (10 parameters with OpenGL)
             - [x] Crop and rotate with aspect ratios
             - [x] Freehand drawing with color/size/undo
-            - [] Test on physical Android device
-            - [] Fix any rendering issues
-        - Known issues:
-            - Needs testing on real device
+            - [x] Fix rendering and saving issues
     - [] Beta Release
-        - Goal: Feature-complete but needs polish
+        - Goal: Feature-complete for the Telegram photo editor scope
+        - Done in 0.2.0:
+            - [x] Enhance, tint, curves (RGB and per channel)
+            - [x] Radial and linear blur
+            - [x] More crop ratios, full-resolution crop
+            - [x] Arrow, marker and neon brushes; shapes; text; emoji stickers
+            - [x] Unlimited undo and redo
+            - [x] Share, and open from other apps
+            - [x] No runtime libraries
         - Missing features:
-            - [] Curves (RGB channel control)
-            - [] Blur (radial and linear)
-            - [] Text overlays
-            - [] Neon brush
-        - Active users: N/A
-        - Stability: Not yet tested on device
+            - [] Skin smoothing
+            - [] Blur brush
+            - [] Edit entities after leaving the Draw screen
+            - [] Keep an unsaved edit when Android closes the app
+        - Stability: device tests run on an emulator in CI; needs testing on physical devices
     - [] Production Ready
     - [] Maintenance Mode
 
@@ -46,33 +50,38 @@
         - Android SDK (minSdk 21, targetSdk 35)
         - OpenGL ES 2.0 for filter rendering
         - Gradle 8.7, AGP 8.6.1
+        - Runtime dependencies: none
     - Key Files:
-        - editor/src/main/java/com/photoeditor/editor/EditorActivity.java: Main editor screen
-        - editor/src/main/java/com/photoeditor/editor/filter/FilterRenderer.java: OpenGL rendering pipeline
-        - editor/src/main/java/com/photoeditor/editor/filter/FilterShaders.java: GLSL shader code
-        - editor/src/main/java/com/photoeditor/editor/crop/CropActivity.java: Crop and rotate screen
-        - editor/src/main/java/com/photoeditor/editor/paint/PaintActivity.java: Drawing screen
+        - editor/src/main/java/com/imgedt/editor/EditorActivity.java: Main editor screen
+        - editor/src/main/java/com/imgedt/editor/EditSession.java: Photo and drawing layer shared by the screens
+        - editor/src/main/java/com/imgedt/editor/filter/FilterRenderer.java: OpenGL rendering pipeline
+        - editor/src/main/java/com/imgedt/editor/filter/FilterShaders.java: GLSL shader code
+        - editor/src/main/java/com/imgedt/editor/crop/CropActivity.java: Crop and rotate screen
+        - editor/src/main/java/com/imgedt/editor/paint/PaintActivity.java: Draw screen
+        - editor/src/main/java/com/imgedt/editor/paint/OverlayPainter.java: Draws strokes, shapes, text and stickers
     - Architecture Notes:
         - Two-module structure: app (thin shell) + editor (library module)
-        - Filter pipeline: multi-pass OpenGL (sharpen pass, tools pass, display pass)
-        - Crop: Canvas-based with CropAreaView overlay and CropView for pan/zoom
-        - Paint: Canvas-based stamp rendering with undo stack
-        - Algorithms ported from Telegram (GPL v2)
+        - Filter pipeline: sharpen, tools (with tone lookup texture), optional blur, composite with drawing layer
+        - Crop: Canvas-based with CropAreaView overlay and CropView for pan/zoom; crops the full-size photo
+        - Paint: vector DrawOps drawn at full resolution on Done
+        - Shader algorithms ported from Telegram (GPL v2 or later)
 
 - Current Focus
     - Active Tasks:
-        - [] Test on Android device
-        - [] Fix rendering issues
+        - [] Test 0.2.0 on physical devices
+        - [] Skin smoothing
+        - [] Blur brush
     - Blockers:
         - None
     - Recent Progress:
         - 2026-04-01: Project created, OpenGL filter pipeline built
         - 2026-04-01: Crop/rotate and paint/draw features added
         - 2026-04-01: APK builds successfully (7.2 MB)
+        - 2026-12-12: 0.2.0: Telegram-style tools, curves, blur, shapes, text, stickers; runtime libraries removed
 
 - Notes
     - Telegram reference repo at telegram-reference/ (not committed)
-    - License: GPL v2 (required due to Telegram algorithm derivation)
+    - License: GPL v3 (Telegram's code is GPL v2 or later)
     - Use loglog format for all documentation
     - Update "Last Updated" date when making changes
     - Run /home/k1/public/update_project_status.sh after updates

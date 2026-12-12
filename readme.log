@@ -1,5 +1,5 @@
 - ImgEdt
-    - status: POC | mode: Claude Code | updated: 2026-04-01 | version: 0.1.0
+    - status: Beta | mode: Claude Code | updated: 2026-12-12 | version: 0.2.0
     - website: https://k1monfared.github.io/imgedt/
     - An open source, GPU-accelerated photo editor for Android
 
@@ -20,67 +20,82 @@
         - app/ (com.imgedt.app): Thin launcher shell. Photo picker, permissions, launches editor.
         - editor/ (com.imgedt.editor): The editor library. Contains all editing logic, UI, and shaders. Designed to eventually be distributed as an AAR.
     - Filter pipeline:
-        - Source bitmap is uploaded as a GL texture
-        - Pass 1 (Sharpen): Unsharp mask via neighboring texel sampling
-        - Pass 2 (Tools): Single-pass fragment shader applies all 10 adjustments simultaneously using color space math (RGB, HSL, HSV, YUV conversions), Perlin noise for grain, and sigmoid curves for vignette
-        - Pass 3 (Display): Renders the result to a TextureView surface
-        - For saving: renders at full bitmap resolution to an offscreen framebuffer, reads pixels back with glReadPixels, flips vertically (GL origin is bottom-left), and writes JPEG via MediaStore
+        - Source bitmap is uploaded as a GL texture, scaled to the preview size
+        - Pass 1 (Sharpen): unsharp mask via neighboring texel sampling
+        - Pass 2 (Tools): one fragment shader applies all adjustments, tint and a 256x1 tone lookup texture that holds curves and enhance
+        - Blur (optional): downscale to 512 px, two rounds of separable Gaussian blur, then a radial or linear mix with the sharp image
+        - Composite: the drawing layer is blended on top and shown on a TextureView
+        - For saving: the same chain runs at full resolution into an offscreen framebuffer. glReadPixels gives rows top-down because the offscreen passes copy the photo straight through; only the on-screen pass flips the image.
     - Crop system:
         - CropAreaView: draws the crop overlay (dimmed surround, 3x3 grid, corner handles) and handles resize touch events with aspect ratio constraints
         - CropView: displays the image with Matrix-based pan/zoom/rotate via ScaleGestureDetector, enforces content-covers-frame constraint after gesture release
         - CropRotationWheel: horizontal drag-to-rotate control with tick marks and snap-to-zero
     - Paint system:
-        - Stamp-based brush rendering on a Canvas double buffer (persistent canvas + temporary stroke layer)
-        - Strokes are committed via Porter-Duff compositing (SRC_OVER for brush, DST_OUT for eraser)
-        - Undo via bitmap snapshot stack (up to 20 entries)
+        - Every stroke, shape, text and sticker is a vector DrawOp in photo coordinates
+        - PaintView draws them over the fitted photo with a screen-size cache
+        - On Done, OverlayPainter draws every op onto a full-resolution transparent layer
+        - The layer travels with the photo through crop and is composited after the filters
+    - Runtime dependencies: none (Android platform only)
 
-- Features (v0.1.0)
-    - Photo Adjustments (GPU-accelerated):
+- Features (v0.2.0)
+    - The editor follows the photo editing part of Telegram's media editor, without the rest of Telegram
+    - Tune (GPU-accelerated, Telegram's order):
+        - [x] Enhance: histogram-based local contrast baked into the tone lookup texture
         - [x] Exposure: gamma curve power function
         - [x] Contrast: center-relative linear scaling
         - [x] Saturation: luminance-weighted desaturation mix
         - [x] Warmth: YUV color shift with luma-dependent curve
+        - [x] Fade: polynomial curve that lifts blacks
         - [x] Highlights: power curve on bright tones with white target interpolation
         - [x] Shadows: power curve on dark tones with black target interpolation
-        - [x] Sharpen: Laplacian edge enhancement (separate pass)
-        - [x] Fade: polynomial curve that lifts blacks
-        - [x] Grain: 3D Perlin noise with luma-dependent density
         - [x] Vignette: radial distance with sigmoid falloff
+        - [x] Grain: 3D Perlin noise with luma-dependent density
+        - [x] Sharpen: Laplacian edge enhancement (separate pass)
+        - [x] Tint: shadows and highlights colors and strengths
+        - [x] Curves: five-point curves for all channels and for red, green and blue
+        - [x] Blur: radial or linear with drag, pinch and twist handles
+        - [x] Hold the photo to compare with the original
     - Crop and Rotate:
-        - [x] 6 aspect ratio presets (Free, 1:1, 4:3, 3:4, 16:9, 9:16)
-        - [x] Free rotation from -90 to +90 degrees with rotation wheel
-        - [x] 90-degree rotation (tap 4 times to return to original)
+        - [x] 13 aspect ratios (Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16)
+        - [x] Free rotation from -90 to +90 degrees with rotation wheel, plus 90-degree turns
         - [x] Horizontal mirror
-        - [x] Expand mode toggle (allow black areas vs. auto-zoom to fill)
+        - [x] Expand mode toggle (allow black areas vs. zoom to fill)
         - [x] Pinch-to-zoom and pan
-        - [x] Full reset to original state
-    - Drawing:
-        - [x] Freehand brush with 8 colors
-        - [x] Adjustable brush size (2px to 100px)
-        - [x] Adjustable opacity
-        - [x] Eraser tool
-        - [x] Undo (up to 20 strokes)
+        - [x] Full reset
+        - [x] Crops from the full-resolution photo (up to 4096 px)
+    - Draw:
+        - [x] Pen, arrow, marker, neon and eraser brushes
+        - [x] Rectangle, ellipse, star and arrow shapes, outlined or filled
+        - [x] Text with four styles, four fonts and three alignments
+        - [x] Emoji stickers
+        - [x] Move, resize, turn, mirror and delete shapes, text and stickers until Done
+        - [x] 14-color palette and custom color picker
+        - [x] Unlimited undo and redo
+        - [x] Drawings on their own layer, never recolored by adjustments
     - App:
-        - [x] Photo picker with Android 13+ READ_MEDIA_IMAGES permission
-        - [x] Save to gallery via MediaStore (JPEG quality 95)
-        - [x] Aspect-ratio-preserving preview
+        - [x] System photo picker, plus Share, Edit and Open with from other apps
+        - [x] No permissions on Android 10 and later; storage permission on Android 9 and earlier only for saving
+        - [x] Save to gallery at full resolution (JPEG quality 95)
+        - [x] Share the edited photo
+        - [x] No network permission, no runtime libraries
+    - Not included yet:
+        - [] Skin smoothing and blur brush
+        - [] Telegram's own sticker packs (emoji used instead)
+        - [] Editing shapes, text and stickers after leaving the Draw screen
+        - [] Keeping an unsaved edit if Android closes the app
 
 - Roadmap
     - Near term:
-        - [] Test and fix rendering on physical devices
-        - [] Curves editor (RGB channel-level spline control with 200x1 LUT texture)
-        - [] Blur tool (radial and linear, using dynamically generated Gaussian blur shaders)
-        - [] Enhance / auto-adjust (CDT-based histogram equalization)
-    - Medium term:
-        - [] Text overlays with draggable/rotatable entities and font selection
-        - [] Shape tools (rectangle, circle, star, arrow) via SDF fragment shaders
-        - [] Neon brush effect (3-channel stamp texture with glow compositing)
+        - [] Test on more physical devices
         - [] Skin smoothing (multi-pass high-pass filter with mask)
+        - [] Blur brush
+    - Medium term:
+        - [] Keep entities editable after leaving the Draw screen
+        - [] Save and restore an edit when Android closes the app
     - Long term:
         - [] Package editor module as standalone AAR for library distribution
         - [] F-Droid submission
         - [] Release signing with dedicated keystore
-        - [] Sticker support
         - [] Video frame editing
 
 - Building
@@ -121,7 +136,7 @@
         - New image processing should use GLSL shaders where possible for GPU acceleration
         - Follow existing patterns: FilterShaders for shader strings, FilterRenderer for GL pipeline, FilterParams for parameter mapping
     - Testing:
-        - No automated test suite yet. Manual testing on a physical device is required.
+        - Run scripts/run-smart-tests.sh --all before pushing. CI also runs device tests on an emulator.
         - Test your changes with various image sizes and aspect ratios
         - Verify that saved images match the preview
     - Pull request guidelines:
@@ -130,13 +145,13 @@
         - If adding a new filter parameter, document the shader math and the slider-to-uniform mapping
 
 - License
-    - ImgEdt is licensed under the GNU General Public License v2.0 (GPL-2.0).
-    - Why GPL v2?
-        - The core image processing shaders are derived from Telegram's Android app, which is licensed under GPL v2. Under the terms of GPL v2, any derivative work that incorporates GPL-licensed code must itself be distributed under the same license. Since ImgEdt ports Telegram's GLSL shader algorithms (color space conversions, tone curves, noise functions, vignette math), the entire project inherits the GPL v2 obligation.
+    - ImgEdt is licensed under the GNU General Public License v3.0 (GPL-3.0).
+    - Why GPL v3?
+        - The core image processing shaders are ported from Telegram's Android app. Telegram's source headers state "GNU GPL v. 2 or later", which permits GPL v3 for derivative works.
     - What this means for contributors:
-        - All contributions to ImgEdt will be licensed under GPL v2
-        - You can freely use, modify, and distribute ImgEdt, but any distributed derivative must also be GPL v2 and include source code
-        - If you embed the editor library (AAR) in your own app, your app must also be GPL v2 compatible
+        - All contributions to ImgEdt will be licensed under GPL v3
+        - You can freely use, modify, and distribute ImgEdt, but any distributed derivative must also be GPL v3 and include source code
+        - If you embed the editor library (AAR) in your own app, your app must also be GPL v3 compatible
     - What this means for users:
         - You will always have access to the full source code
         - You can build the app yourself from source at any time
@@ -150,30 +165,41 @@
         - build.gradle: App module config (applicationId, version)
     - editor/
         - src/main/java/com/imgedt/editor/
-            - EditorActivity.java: Main editor screen with GL preview and adjustment tools
+            - EditorActivity.java: Main editor: Tune, Tint, Curves, Blur, save, share
+            - EditSession.java: The photo and drawing layer shared by the screens
+            - ImageUtils.java: Decoding, EXIF orientation, saving
+            - ShareProvider.java: Shares the edited photo with other apps
+            - CurvesView.java: Curves editor
+            - BlurControlView.java: Blur position, size and angle handles
+            - Ui.java: Small helpers for code-built UI
             - filter/
-                - FilterShaders.java: All GLSL shader source code (vertex + fragment)
-                - FilterRenderer.java: OpenGL ES 2.0 pipeline (EGL context, textures, framebuffers, multi-pass rendering)
-                - FilterParams.java: Adjustment parameter storage and slider-to-uniform conversion
+                - FilterShaders.java: All GLSL shader source code
+                - FilterRenderer.java: OpenGL ES 2.0 pipeline (EGL, textures, framebuffers, passes)
+                - FilterParams.java: Adjustment parameters and slider-to-uniform conversion
+                - CurveChannel.java: One curve channel
+                - ToneLut.java: Curves and enhance lookup texture
             - crop/
-                - CropActivity.java: Crop screen with aspect presets and rotation controls
-                - CropView.java: Image display with pan/zoom/rotate gestures
+                - CropActivity.java: Crop screen with ratios and controls
+                - CropView.java: Image pan/zoom/rotate gestures, full-size crop
                 - CropAreaView.java: Crop overlay with draggable handles
                 - CropRotationWheel.java: Horizontal rotation control
-                - CropState.java: Crop transform state (translation, scale, rotation, orientation, mirror)
+                - CropState.java: Crop transform state
             - paint/
-                - PaintActivity.java: Drawing screen with color/size/opacity controls
-                - PaintView.java: Canvas-based brush stamp rendering with undo
-                - BrushShaders.java: GLSL shaders for future GL-based brush rendering
+                - PaintActivity.java: Draw screen with tools and options
+                - PaintView.java: Vector drawing, entities, undo and redo
+                - DrawOp.java: Strokes, shapes, text and stickers
+                - OverlayPainter.java: Draws ops on a canvas
+                - ColorPicker.java: Palette and custom color dialog
+                - StickerPicker.java: Emoji sticker dialog
         - src/main/res/drawable/: Vector icons (rotate, mirror, reset, eraser, undo, expand)
         - build.gradle: Editor library module config
     - docs/
         - index.html: GitHub Pages site with phone mockup carousel
     - .github/workflows/
-        - build.yml: CI build on push/PR
+        - build.yml: CI build, JVM tests and emulator tests on every push
         - release.yml: Automated APK release on version tag
     - CHANGELOG.md: Version history in Keep a Changelog format
-    - LICENSE: GNU GPL v2.0
+    - LICENSE: GNU GPL v3.0
 
 - Acknowledgments
     - Telegram (https://github.com/DrKLO/Telegram): The GLSL filter shaders and image processing algorithms are derived from Telegram's open source Android client. Telegram's photo editor implements a sophisticated multi-pass OpenGL pipeline with color space transformations, tone mapping, and noise generation that ImgEdt ports into a clean standalone architecture.
