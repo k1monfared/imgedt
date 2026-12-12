@@ -40,6 +40,16 @@ import com.imgedt.editor.paint.PaintActivity;
 public class EditorActivity extends Activity {
 
     public static final String EXTRA_IMAGE_URI = "image_uri";
+    /**
+     * When true, the top bar shows Done instead of Share and Save, and the edited
+     * photo is handed back with setResult: its content URI as the result's data,
+     * and the photo that was opened in {@link #EXTRA_IMAGE_URI}.
+     */
+    public static final String EXTRA_RETURN_RESULT = "return_result";
+
+    private static final int EXPORT_SAVE = 0;
+    private static final int EXPORT_SHARE = 1;
+    private static final int EXPORT_RETURN = 2;
     private static final int REQUEST_CROP = 100;
     private static final int REQUEST_PAINT = 101;
     private static final int REQUEST_WRITE_PERMISSION = 102;
@@ -83,6 +93,7 @@ public class EditorActivity extends Activity {
     private SeekBar shadowIntensity, highlightIntensity;
 
     private boolean unsaved;
+    private boolean returnResult;
     private boolean busy;
     private boolean pendingSave;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -94,6 +105,7 @@ public class EditorActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Ui.setupFullscreen(this);
+        returnResult = getIntent() != null && getIntent().getBooleanExtra(EXTRA_RETURN_RESULT, false);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -276,6 +288,14 @@ public class EditorActivity extends Activity {
         TextView revert = Ui.textButton(this, "Revert");
         revert.setOnClickListener(v -> confirmRevert());
         bar.addView(revert);
+
+        if (returnResult) {
+            TextView done = Ui.textButton(this, "Done");
+            done.setTextColor(Ui.ACCENT);
+            done.setOnClickListener(v -> done());
+            bar.addView(done);
+            return bar;
+        }
 
         TextView share = Ui.textButton(this, "Share");
         share.setOnClickListener(v -> share());
@@ -650,14 +670,14 @@ public class EditorActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_WRITE_PERMISSION);
             return;
         }
-        export(false);
+        export(EXPORT_SAVE);
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         if (requestCode == REQUEST_WRITE_PERMISSION) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            if (granted && pendingSave) export(false);
+            if (granted && pendingSave) export(EXPORT_SAVE);
             else if (!granted) Toast.makeText(this, "Saving needs access to your photos", Toast.LENGTH_SHORT).show();
             pendingSave = false;
         }
@@ -665,10 +685,22 @@ public class EditorActivity extends Activity {
 
     private void share() {
         if (busy || renderer == null) return;
-        export(true);
+        export(EXPORT_SHARE);
     }
 
-    private void export(boolean forShare) {
+    /** Hands the edited photo back to the screen that opened the editor. */
+    private void done() {
+        if (busy || renderer == null) return;
+        if (!unsaved) {
+            setResult(RESULT_CANCELED);
+            finish();
+            return;
+        }
+        export(EXPORT_RETURN);
+    }
+
+    private void export(int mode) {
+        final boolean forShare = mode != EXPORT_SAVE;
         setBusy(true);
         FilterRenderer r = renderer;
         new Thread(() -> {
@@ -701,11 +733,16 @@ public class EditorActivity extends Activity {
                     return;
                 }
                 unsaved = false;
-                if (forShare) {
-                    Intent send = new Intent(Intent.ACTION_SEND);
-                    send.setType("image/jpeg");
-                    send.putExtra(Intent.EXTRA_STREAM, out);
-                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (mode == EXPORT_RETURN) {
+                    Intent back = new Intent();
+                    back.setData(out);
+                    back.putExtra(EXTRA_IMAGE_URI, (Uri) getIntent().getParcelableExtra(EXTRA_IMAGE_URI));
+                    back.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    setResult(RESULT_OK, back);
+                    finish();
+                } else if (mode == EXPORT_SHARE) {
+                    Intent send = ShareIntents.build(getContentResolver(),
+                            java.util.Collections.singletonList(out));
                     startActivity(Intent.createChooser(send, "Share photo"));
                 } else {
                     Toast.makeText(this, "Saved to Pictures/" + ImageUtils.SAVE_FOLDER, Toast.LENGTH_SHORT).show();
