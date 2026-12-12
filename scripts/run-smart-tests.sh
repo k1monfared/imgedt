@@ -70,6 +70,11 @@ add_instrumented_test() {
 add_all_tests() {
     add_jvm_test "${PKG}.filter.FilterParamsTest"
     add_jvm_test "${PKG}.crop.CropStateTest"
+    add_jvm_test "${PKG}.filter.FilterParamsExtraTest"
+    add_jvm_test "${PKG}.filter.CurveChannelTest"
+    add_jvm_test "${PKG}.filter.ToneLutTest"
+    add_jvm_test "${PKG}.paint.DrawOpTest"
+    add_jvm_test "${PKG}.ImageUtilsMathTest"
     add_instrumented_test "${PKG}.crop.CropAreaViewTest"
     add_instrumented_test "${PKG}.crop.CropViewTest"
     add_instrumented_test "${PKG}.paint.PaintViewTest"
@@ -86,6 +91,8 @@ map_source_to_tests() {
         # Direct JVM test mappings
         FilterParams.java)
             add_jvm_test "${PKG}.filter.FilterParamsTest"
+            add_jvm_test "${PKG}.filter.FilterParamsExtraTest"
+            add_jvm_test "${PKG}.filter.ToneLutTest"
             # FilterRenderer depends on FilterParams
             add_instrumented_test "${PKG}.filter.FilterRendererTest"
             ;;
@@ -107,6 +114,27 @@ map_source_to_tests() {
             ;;
         FilterRenderer.java)
             add_instrumented_test "${PKG}.filter.FilterRendererTest"
+            ;;
+
+        CurveChannel.java|CurveChannelTest.java)
+            add_jvm_test "${PKG}.filter.CurveChannelTest"
+            add_jvm_test "${PKG}.filter.ToneLutTest"
+            ;;
+        ToneLut.java|ToneLutTest.java)
+            add_jvm_test "${PKG}.filter.ToneLutTest"
+            ;;
+        FilterParamsExtraTest.java)
+            add_jvm_test "${PKG}.filter.FilterParamsExtraTest"
+            ;;
+        DrawOp.java|DrawOpTest.java)
+            add_jvm_test "${PKG}.paint.DrawOpTest"
+            add_instrumented_test "${PKG}.paint.PaintViewTest"
+            ;;
+        OverlayPainter.java)
+            add_instrumented_test "${PKG}.paint.PaintViewTest"
+            ;;
+        ImageUtils.java|ImageUtilsMathTest.java)
+            add_jvm_test "${PKG}.ImageUtilsMathTest"
             ;;
 
         # Dependency mappings (no direct test, but triggers downstream)
@@ -139,7 +167,9 @@ map_source_to_tests() {
 
         # Files with no tests yet
         EditorActivity.java|CropActivity.java|PaintActivity.java|\
-        BrushShaders.java|CropRotationWheel.java|ImageUtils.java|TuneToolRow.java)
+        CropRotationWheel.java|TuneToolRow.java|EditSession.java|ShareProvider.java|\
+        Ui.java|CurvesView.java|BlurControlView.java|ColorPicker.java|StickerPicker.java|\
+        MainActivity.java)
             SKIPPED_FILES+=("$basename")
             ;;
 

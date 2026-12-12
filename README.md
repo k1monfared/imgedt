@@ -4,7 +4,7 @@
 
 [Website](https://k1monfared.github.io/imgedt/) | [Download APK](https://github.com/k1monfared/imgedt/releases/latest) | [Changelog](CHANGELOG.md)
 
-**Status**: POC | **Version**: 0.1.0 | **License**: GPL v3 | **Min Android**: 5.0+
+**Status**: Beta | **Version**: 0.2.0 | **License**: GPL v3 | **Min Android**: 5.0+
 
 ---
 
@@ -21,47 +21,68 @@ The project has two goals:
 
 ---
 
-## Features (v0.1.0)
+## Features (v0.2.0)
 
-### Photo Adjustments (GPU-accelerated)
+The editor follows the photo editing part of media editor: the same tools, in the same order, without the rest of the original.
 
-All adjustments run as a single-pass GLSL fragment shader on the GPU. Changes appear instantly as you drag the slider.
+### Tune (GPU-accelerated)
+
+Sliders in order. Changes appear instantly as you drag. Hold the photo to compare with the original.
 
 | Parameter | Technique |
 |-----------|-----------|
+| Enhance | Histogram-based local contrast (CDT) baked into the tone lookup texture |
 | Exposure | Gamma curve power function |
 | Contrast | Center-relative linear scaling |
 | Saturation | Luminance-weighted desaturation mix |
 | Warmth | YUV color shift with luma-dependent curve |
+| Fade | Polynomial curve that lifts blacks |
 | Highlights | Power curve on bright tones with white target interpolation |
 | Shadows | Power curve on dark tones with black target interpolation |
-| Sharpen | Laplacian edge enhancement (separate pass) |
-| Fade | Polynomial curve that lifts blacks |
-| Grain | 3D Perlin noise with luma-dependent density |
 | Vignette | Radial distance with sigmoid falloff |
+| Grain | 3D Perlin noise with luma-dependent density |
+| Sharpen | Laplacian edge enhancement (separate pass) |
+
+- **Tint**: separate colors and strengths for shadows and highlights
+- **Curves**: five-point curves for all channels together and for red, green and blue
+- **Blur**: radial or linear, placed by dragging, sized by pinching, linear band turned by twisting
 
 ### Crop and Rotate
 
-- 6 aspect ratio presets: Free, 1:1, 4:3, 3:4, 16:9, 9:16
-- Free rotation from -90 to +90 degrees with a rotation wheel
-- 90-degree rotation (tap 4 times to return to original)
+- 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
+- Free rotation from -90 to +90 degrees with a rotation wheel, plus 90-degree turns
 - Horizontal mirror
-- Expand mode toggle: allow black areas when rotating, or auto-zoom to fill the frame
+- Expand mode: allow black areas when rotating, or zoom to fill the frame
 - Pinch-to-zoom and pan
-- Full reset to original state
+- Full reset
+- Crops are made from the full-resolution photo (up to 4096 px on the long side)
 
-### Drawing
+### Draw
 
-- Freehand brush with 8 colors and visible selection indicator
-- Adjustable brush size (2px to 100px) and opacity
-- Eraser tool
-- Undo up to 20 strokes
+- Brushes: pen, arrow, marker, neon and eraser
+- Shapes: rectangle, ellipse, star and arrow, outlined or filled
+- Text with four styles (plain, outline, frame, soft frame), four fonts and three alignments
+- Emoji stickers
+- Shapes, text and stickers can be moved, resized, turned, mirrored and deleted until you press Done
+- 14-color palette plus a custom color picker, adjustable size
+- Unlimited undo and redo
+- Drawings sit on their own layer above the photo, so adjustments never recolor them
 
 ### App
 
-- Photo picker with Android 13+ READ_MEDIA_IMAGES permission handling
-- Save to gallery via MediaStore (JPEG quality 95, full resolution)
-- Aspect-ratio-preserving preview
+- Opens photos from the system photo picker, or from other apps through Share, Edit and Open with
+- No permissions on Android 10 and later; storage permission only on Android 9 and earlier, only for saving
+- Saves to the gallery at full resolution (JPEG quality 95) with EXIF orientation applied
+- Share the edited photo straight to another app
+- No network permission, no ads, no tracking
+- No runtime libraries: only the Android platform
+
+### Not included yet
+
+- Skin smoothing and the blur brush
+- own sticker packs (emoji are used instead)
+- Editing shapes, text and stickers after leaving the Draw screen
+- Keeping an unsaved edit if Android closes the app in the background
 
 ---
 
@@ -80,12 +101,13 @@ All UI is built programmatically in Java (no XML layouts). This keeps the codeba
 
 The rendering happens on a dedicated `HandlerThread` with its own EGL context:
 
-1. **Source upload**: Bitmap is uploaded as a GL texture
-2. **Pass 1 (Sharpen)**: Unsharp mask via neighboring texel sampling in a separate shader program
-3. **Pass 2 (Tools)**: A single fragment shader applies all 10 adjustments simultaneously. It performs RGB to HSL, HSV, and YUV conversions, Perlin noise generation for grain, and sigmoid curves for vignette, all in one draw call.
-4. **Pass 3 (Display)**: Renders the result to a `TextureView` surface via `eglSwapBuffers`
+1. **Source upload**: the photo is uploaded as a GL texture, scaled to the preview size
+2. **Pass 1 (Sharpen)**: unsharp mask via neighboring texel sampling
+3. **Pass 2 (Tools)**: one fragment shader applies all adjustments, tint and a 256x1 tone lookup texture that holds curves and enhance
+4. **Blur (optional)**: downscale to 512 px, two rounds of separable Gaussian blur, then a radial or linear mix with the sharp image
+5. **Composite**: the drawing layer is blended on top and the result is shown on a `TextureView`
 
-For saving, the pipeline renders at full bitmap resolution to an offscreen framebuffer, reads pixels back with `glReadPixels`, flips vertically (GL origin is bottom-left), and writes JPEG via `MediaStore`.
+For saving, the same chain runs at full resolution (up to the GPU's texture limit) into an offscreen framebuffer, and `glReadPixels` gives rows top-down because the offscreen passes copy the photo straight through. Only the on-screen pass flips the image to match the screen's orientation.
 
 ### Crop System
 
@@ -95,9 +117,10 @@ For saving, the pipeline renders at full bitmap resolution to an offscreen frame
 
 ### Paint System
 
-- Stamp-based brush rendering on a `Canvas` double buffer (persistent canvas + temporary stroke layer)
-- Strokes are committed via Porter-Duff compositing (`SRC_OVER` for brush, `DST_OUT` for eraser)
-- Undo via bitmap snapshot stack
+- Every stroke, shape, text and sticker is stored as a vector `DrawOp` in photo coordinates
+- `PaintView` draws them over a fitted photo and keeps a screen-size cache for fast redraws
+- On Done, `OverlayPainter` draws every op onto a full-resolution transparent layer
+- The layer travels with the photo through crop and is composited after the filters
 
 ### Tech Stack
 
@@ -108,29 +131,26 @@ For saving, the pipeline renders at full bitmap resolution to an offscreen frame
 | Target SDK | API 35 |
 | Build | Gradle 8.7, AGP 8.6.1 |
 | Rendering | OpenGL ES 2.0 via EGL |
-| CI/CD | GitHub Actions |
+| Runtime dependencies | None |
+| CI/CD | GitHub Actions (build, JVM tests, emulator tests) |
 
 ---
 
 ## Roadmap
 
 ### Near Term
-- Test and fix rendering on physical devices
-- Curves editor (RGB channel-level spline control with 200x1 LUT texture)
-- Blur tool (radial and linear, using dynamically generated Gaussian blur shaders)
-- Enhance / auto-adjust (CDT-based histogram equalization)
+- Test on more physical devices
+- Skin smoothing (multi-pass high-pass filter with mask)
+- Blur brush
 
 ### Medium Term
-- Text overlays with draggable/rotatable entities and font selection
-- Shape tools (rectangle, circle, star, arrow) via SDF fragment shaders
-- Neon brush effect (3-channel stamp texture with glow compositing)
-- Skin smoothing (multi-pass high-pass filter with mask)
+- Keep entities editable after leaving the Draw screen
+- Save and restore an edit when Android closes the app
 
 ### Long Term
 - Package editor module as standalone AAR for library distribution
 - F-Droid submission
 - Release signing with dedicated keystore
-- Sticker support
 - Video frame editing
 
 ---
@@ -189,7 +209,7 @@ Contributions are welcome. Here is how to get involved.
 - One feature or fix per PR
 - Include a description of what the change does and how to test it
 - If adding a new filter parameter, document the shader math and the slider-to-uniform mapping
-- No automated test suite yet, so manual testing on a physical device is expected
+- Run `scripts/run-smart-tests.sh --all` before pushing. CI also runs the device tests on an emulator, but test on a physical device when you change rendering or touch handling
 
 ---
 
@@ -199,28 +219,39 @@ Contributions are welcome. Here is how to get involved.
 imgedt/
 ├── app/
 │   └── src/main/java/com/imgedt/app/
-│       └── MainActivity.java           # Photo picker, permissions
+│       └── MainActivity.java           # Photo picker and share/edit intents
 ├── editor/
 │   └── src/main/java/com/imgedt/editor/
-│       ├── EditorActivity.java         # Main editor with GL preview
+│       ├── EditorActivity.java         # Main editor: Tune, Tint, Curves, Blur, save, share
+│       ├── EditSession.java            # The photo and drawing layer shared by the screens
+│       ├── ImageUtils.java             # Decoding, EXIF orientation, saving
+│       ├── ShareProvider.java          # Shares the edited photo with other apps
+│       ├── CurvesView.java             # Curves editor
+│       ├── BlurControlView.java        # Blur position, size and angle handles
+│       ├── Ui.java                     # Small helpers for code-built UI
 │       ├── filter/
 │       │   ├── FilterShaders.java      # All GLSL shader source code
 │       │   ├── FilterRenderer.java     # OpenGL pipeline (EGL, textures, passes)
-│       │   └── FilterParams.java       # Slider-to-uniform conversion
+│       │   ├── FilterParams.java       # Slider-to-uniform conversion
+│       │   ├── CurveChannel.java       # One curve channel
+│       │   └── ToneLut.java            # Curves and enhance lookup texture
 │       ├── crop/
-│       │   ├── CropActivity.java       # Crop screen with presets and controls
-│       │   ├── CropView.java           # Image pan/zoom/rotate gestures
+│       │   ├── CropActivity.java       # Crop screen with ratios and controls
+│       │   ├── CropView.java           # Image pan/zoom/rotate gestures, full-size crop
 │       │   ├── CropAreaView.java       # Crop overlay with draggable handles
 │       │   ├── CropRotationWheel.java  # Rotation control
 │       │   └── CropState.java          # Transform state
 │       └── paint/
-│           ├── PaintActivity.java      # Drawing screen with tools
-│           ├── PaintView.java          # Brush stamp rendering with undo
-│           └── BrushShaders.java       # GLSL shaders (for future GL brushes)
+│           ├── PaintActivity.java      # Draw screen with tools and options
+│           ├── PaintView.java          # Vector drawing, entities, undo and redo
+│           ├── DrawOp.java             # Strokes, shapes, text and stickers
+│           ├── OverlayPainter.java     # Draws ops on a canvas
+│           ├── ColorPicker.java        # Palette and custom color dialog
+│           └── StickerPicker.java      # Emoji sticker dialog
 ├── docs/
 │   └── index.html                      # GitHub Pages site
 ├── .github/workflows/
-│   ├── build.yml                       # CI: build on push/PR
+│   ├── build.yml                       # CI: build, tests and emulator tests on every push
 │   └── release.yml                     # CD: APK release on version tag
 ├── CHANGELOG.md
 └── LICENSE                             # GNU GPL v3.0
