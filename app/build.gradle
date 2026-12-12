@@ -7,18 +7,14 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
-
-        coreLibraryDesugaringEnabled true
     }
 
     defaultConfig {
         applicationId "com.imgedt.app"
         minSdkVersion 21
         targetSdkVersion 35
-        versionCode 1
-        versionName "0.1.0"
-
-        multiDexEnabled true
+        versionCode 2
+        versionName "0.2.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -26,6 +22,7 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -34,13 +31,8 @@ android {
 }
 
 dependencies {
+    // No runtime libraries besides the editor module: the app uses only the Android platform.
     implementation project(':editor')
-
-    implementation 'androidx.core:core:1.16.0'
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-
-    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 
     testImplementation 'junit:junit:4.13.2'
 
