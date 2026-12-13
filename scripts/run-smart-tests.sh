@@ -88,6 +88,8 @@ add_all_tests() {
     add_jvm_test "${PKG}.ShareIntentsTest"
     add_app_jvm_test "${APP_PKG}.gallery.SelectionModelTest"
     add_app_jvm_test "${APP_PKG}.gallery.AlbumTest"
+    add_jvm_test "${PKG}.PhotoNavigatorTest"
+    add_app_jvm_test "${APP_PKG}.gallery.DateScrollerTest"
     add_instrumented_test "${PKG}.crop.CropAreaViewTest"
     add_instrumented_test "${PKG}.crop.CropViewTest"
     add_instrumented_test "${PKG}.paint.PaintViewTest"
@@ -237,6 +239,12 @@ map_source_to_tests() {
             ;;
         Album.java|AlbumTest.java|PhotoItem.java)
             add_app_jvm_test "${APP_PKG}.gallery.AlbumTest"
+            ;;
+        PhotoNavigator.java|PhotoNavigatorTest.java)
+            add_jvm_test "${PKG}.PhotoNavigatorTest"
+            ;;
+        DateScroller.java|DateScrollerTest.java)
+            add_app_jvm_test "${APP_PKG}.gallery.DateScrollerTest"
             ;;
 
         # Files with no tests yet

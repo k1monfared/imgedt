@@ -81,6 +81,9 @@
         - [x] System photo picker as a no-permission fallback
         - [x] Photo access only for the gallery grid, asked once; works without it
         - [x] Done or Back saves over the original photo; the original is kept in the app so the edit stays adjustable and Original restores it
+        - [x] Swipe left or right in the editor to go to the next or previous photo
+        - [x] Date handle on the gallery's right edge for fast scrolling by month
+        - [x] Saving asks once: Media management on Android 12+, storage access on Android 10 (Android 11 asks per photo)
         - [x] Share the edited photo
         - [x] Unsaved edit survives Android closing the app
         - [x] No network permission, no runtime libraries
@@ -164,7 +167,7 @@
         - src/main/java/com/imgedt/app/
             - MainActivity.java: Gallery grid, albums, multi-select, share
             - SelectionActivity.java: Review, edit, share or save several photos; receives shared photos
-            - gallery/: MediaStore query, albums, selection order, thumbnails
+            - gallery/: MediaStore query, albums, selection order, thumbnails, date handle
         - src/main/res/: App resources (icon, strings, styles)
         - build.gradle: App module config (applicationId, version)
     - editor/
@@ -172,6 +175,7 @@
             - EditorActivity.java: Main editor: Adjust, Blur, Curves, save over the original, share
             - PhotoHistory.java: Keeps each edited photo's original and edit in app storage
             - PhotoWriter.java: Writes over a photo, asking Android for consent when needed
+            - PhotoNavigator.java: The gallery's order, for swiping to the next or previous photo
             - ToolSlider.java, TuneToolRow.java, TintToolRow.java, RadioDot.java: controls
             - EditSession.java: The photo and drawing layer shared by the screens
             - ImageUtils.java: Decoding, EXIF orientation, saving

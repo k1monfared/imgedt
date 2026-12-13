@@ -2,8 +2,6 @@
 <resources>
     <string name="app_name">ImgEdt</string>
     <string name="all_photos">All photos</string>
-    <string name="browse">Browse</string>
-    <string name="browse_description">Choose photos with the system picker</string>
     <string name="partial_access">You allowed only some photos.</string>
     <string name="change">Change</string>
     <string name="no_photos">No photos here yet</string>

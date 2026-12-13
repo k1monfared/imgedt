@@ -61,6 +61,10 @@ public class EditorActivity extends Activity {
     private static final int REQUEST_PAINT = 101;
     private static final int REQUEST_WRITE_PERMISSION = 102;
     private static final int REQUEST_WRITE_ACCESS = 103;
+    private static final int REQUEST_MANAGE_MEDIA = 104;
+    private static final String PREFS = "editor";
+    /** Set once the person has been offered Android 12's one-time "Media management" access. */
+    private static final String PREF_MANAGE_MEDIA_OFFERED = "manage_media_offered";
 
     /** Panel tabs, then about three and a half slider rows (the cut row shows there's more), then the bottom bar. */
     private static final int PANEL_HEIGHT_DP = 40 + 150 + 48;
@@ -105,6 +109,14 @@ public class EditorActivity extends Activity {
     private boolean busy;
     /** Runs again once Android 9 or older grants the storage permission. */
     private Runnable pendingPermission;
+    /** What to do once the current photo is saved: open the next one, or null to close. */
+    private Runnable afterSave;
+    /** On Android 10, the person said no to the storage permission: ask per photo instead. */
+    private static boolean legacyPermissionRefused;
+    /** Swiping the photo sideways to the next or previous one. */
+    private float swipeDownX, swipeDownY;
+    private boolean swiping;
+    private android.animation.ValueAnimator swipeAnim;
     /** The photo being edited, as it was opened. */
     private Uri photoUri;
     /** Where the photo's pixels come from: the kept original once the photo was edited before. */
@@ -402,6 +414,13 @@ public class EditorActivity extends Activity {
         layoutPreview();
         startRenderer();
         refreshOriginalButton();
+        if (pendingSlideIn) {
+            pendingSlideIn = false;
+            // Give the new photo a moment to draw before it slides into place.
+            main.postDelayed(() -> settleSwipe(0), 60);
+        } else {
+            photoFrame.setTranslationX(0);
+        }
     }
 
     private void startRenderer() {
@@ -744,17 +763,141 @@ public class EditorActivity extends Activity {
         if (blurControl.isActive() && params != null && params.blurType != FilterParams.BLUR_OFF) {
             return false;
         }
+        boolean canSwipe = !returnResult && !busy && session != null && renderer != null
+                && PhotoNavigator.canMove(photoUri);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                swipeDownX = e.getX();
+                swipeDownY = e.getY();
+                swiping = false;
                 main.postDelayed(compareOn, 120);
                 return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (swiping) settleSwipe(0);
+                swiping = false;
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = e.getX() - swipeDownX;
+                float dy = e.getY() - swipeDownY;
+                if (!swiping && canSwipe && e.getPointerCount() == 1
+                        && Math.abs(dx) > dp(12) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                    swiping = true;
+                    main.removeCallbacks(compareOn);
+                    if (renderer != null) renderer.setCompareMode(false);
+                }
+                if (swiping) {
+                    // The photo follows the finger, slowed down where there is nothing to go to.
+                    int step = dx < 0 ? 1 : -1;
+                    boolean open = PhotoNavigator.neighbor(photoUri, step) != null;
+                    photoFrame.setTranslationX(open ? dx : dx / 4f);
+                }
+                return true;
+            }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 main.removeCallbacks(compareOn);
                 if (renderer != null) renderer.setCompareMode(false);
+                if (swiping) {
+                    swiping = false;
+                    float dx = e.getX() - swipeDownX;
+                    int step = dx < 0 ? 1 : -1;
+                    boolean far = Math.abs(dx) > previewArea.getWidth() / 4f;
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP && far
+                            && PhotoNavigator.neighbor(photoUri, step) != null) {
+                        moveTo(step);
+                    } else {
+                        settleSwipe(0);
+                    }
+                }
                 return true;
         }
         return true;
+    }
+
+    /** Slides the photo to {@code target} (a translation), then runs {@code then}. */
+    private void slidePhoto(float target, Runnable then) {
+        if (swipeAnim != null) swipeAnim.cancel();
+        swipeAnim = android.animation.ValueAnimator.ofFloat(photoFrame.getTranslationX(), target);
+        swipeAnim.setDuration(180);
+        swipeAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        swipeAnim.addUpdateListener(a -> photoFrame.setTranslationX((float) a.getAnimatedValue()));
+        if (then != null) {
+            swipeAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+                private boolean cancelled;
+
+                @Override
+                public void onAnimationCancel(android.animation.Animator animation) {
+                    cancelled = true;
+                }
+
+                @Override
+                public void onAnimationEnd(android.animation.Animator animation) {
+                    if (!cancelled) then.run();
+                }
+            });
+        }
+        swipeAnim.start();
+    }
+
+    private void settleSwipe(float target) {
+        slidePhoto(target, null);
+    }
+
+    /**
+     * Saves this photo the way Done does, then opens its neighbour in the gallery's
+     * order: +1 the next (older) photo, -1 the previous (newer) one.
+     */
+    private void moveTo(int step) {
+        Uri next = PhotoNavigator.neighbor(photoUri, step);
+        if (next == null || busy || renderer == null || session == null) {
+            settleSwipe(0);
+            return;
+        }
+        float width = previewArea.getWidth();
+        slidePhoto(-step * width, () -> {
+            afterSave = () -> openPhoto(next, step);
+            finishEditing();
+        });
+    }
+
+    /** Opens another photo in this same editor, sliding it in from the side it came from. */
+    private void openPhoto(Uri uri, int step) {
+        Intent i = getIntent() != null ? new Intent(getIntent()) : new Intent();
+        i.putExtra(EXTRA_IMAGE_URI, uri);
+        i.setData(uri);
+        setIntent(i);
+        photoUri = uri;
+        sourceUri = uri;
+        hasHistory = false;
+        unsaved = false;
+        closeAfterRevert = false;
+        if (session != null) session.end();
+        session = null;
+        if (renderer != null) renderer.release();
+        renderer = null;
+        photoFrame.setTranslationX(step * previewArea.getWidth());
+        pendingSlideIn = true;
+        loadImage();
+    }
+
+    /** Set while a photo opened by a swipe waits to slide into place. */
+    private boolean pendingSlideIn;
+
+    /**
+     * Leaves the photo once it is saved (or needed no saving): opens the next photo when
+     * a swipe asked for it, otherwise closes the editor.
+     */
+    private void leave() {
+        Runnable then = afterSave;
+        afterSave = null;
+        if (then != null) then.run();
+        else finish();
+    }
+
+    /** The save didn't happen: stay on this photo and bring it back into place. */
+    private void stayHere() {
+        afterSave = null;
+        if (photoFrame.getTranslationX() != 0) settleSwipe(0);
     }
 
     // --------------------------------------------------- crop and draw
@@ -783,6 +926,13 @@ public class EditorActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_MANAGE_MEDIA) {
+            // Whatever was chosen, ask Android again: with the access on it says yes by itself.
+            File file = pendingWrite;
+            pendingWrite = null;
+            if (file != null && session != null) writeOver(file, pendingWriteIsRevert, pendingFirstSave);
+            return;
+        }
         if (requestCode == REQUEST_WRITE_ACCESS) {
             File file = pendingWrite;
             pendingWrite = null;
@@ -815,13 +965,13 @@ public class EditorActivity extends Activity {
             return;
         }
         if (!unsaved) {
-            finish();
+            leave();
             return;
         }
         if (!session.baseEdited && session.overlay == null && !params.hasAnyAdjustment()) {
             // Every edit was taken back: the photo goes back to how it was.
             if (hasHistory) revertToOriginal(true);
-            else finish();
+            else leave();
             return;
         }
         saveOverOriginal();
@@ -876,11 +1026,12 @@ public class EditorActivity extends Activity {
                         if (file != null) //noinspection ResultOfMethodCallIgnored
                             file.delete();
                         Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
+                        stayHere();
                     } else if (savedCopy) {
                         unsaved = false;
                         Toast.makeText(this, "This kind of photo can't be replaced, so the edit was saved as a copy in Pictures/"
                                 + ImageUtils.SAVE_FOLDER, Toast.LENGTH_LONG).show();
-                        finish();
+                        leave();
                     }
                     return;
                 }
@@ -901,7 +1052,7 @@ public class EditorActivity extends Activity {
         final Bitmap croppedBase = session.baseEdited ? session.base : null;
         final Bitmap overlay = session.overlay;
         new Thread(() -> {
-            PhotoWriter.Result res = PhotoWriter.writeOver(app, file, target);
+            PhotoWriter.Result res = PhotoWriter.writeOver(app, file, target, !legacyPermissionRefused);
             if (res.written) {
                 try {
                     if (revert) {
@@ -926,11 +1077,7 @@ public class EditorActivity extends Activity {
                     pendingWrite = file;
                     pendingWriteIsRevert = revert;
                     pendingFirstSave = firstSave;
-                    try {
-                        startIntentSenderForResult(res.consent, REQUEST_WRITE_ACCESS, null, 0, 0, 0);
-                    } catch (android.content.IntentSender.SendIntentException e) {
-                        onWriteRefused(file, revert, firstSave);
-                    }
+                    if (!offerManageMedia(res.consent)) askConsent(res.consent);
                 } else if (res.needsPermission) {
                     pendingPermission = () -> writeOver(file, revert, firstSave);
                     requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
@@ -940,6 +1087,45 @@ public class EditorActivity extends Activity {
                 }
             });
         }, "ImgEdtWrite").start();
+    }
+
+    private void askConsent(android.content.IntentSender consent) {
+        try {
+            startIntentSenderForResult(consent, REQUEST_WRITE_ACCESS, null, 0, 0, 0);
+        } catch (android.content.IntentSender.SendIntentException e) {
+            File file = pendingWrite;
+            pendingWrite = null;
+            if (file != null) onWriteRefused(file, pendingWriteIsRevert, pendingFirstSave);
+        }
+    }
+
+    /**
+     * Android 12 and later: before the first per-photo question, offer the one-time
+     * "Media management" access that lets ImgEdt save edits without asking each time.
+     * Returns true when the offer is showing; the write goes on once it is answered.
+     */
+    private boolean offerManageMedia(android.content.IntentSender consent) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return false;
+        if (android.provider.MediaStore.canManageMedia(this)) return false;
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (prefs.getBoolean(PREF_MANAGE_MEDIA_OFFERED, false)) return false;
+        prefs.edit().putBoolean(PREF_MANAGE_MEDIA_OFFERED, true).apply();
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Save edits without asking each time?")
+                .setMessage("Android asks before ImgEdt changes each photo. Turn on \"Media management\" for ImgEdt once, and edits save straight away.")
+                .setPositiveButton("Turn on", (d, w) -> {
+                    Intent settings = new Intent(android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                            Uri.fromParts("package", getPackageName(), null));
+                    try {
+                        startActivityForResult(settings, REQUEST_MANAGE_MEDIA);
+                    } catch (RuntimeException e) {
+                        askConsent(consent);
+                    }
+                })
+                .setNegativeButton("Ask each time", (d, w) -> askConsent(consent))
+                .setCancelable(false)
+                .show();
+        return true;
     }
 
     private void onWritten(boolean revert) {
@@ -953,7 +1139,7 @@ public class EditorActivity extends Activity {
             return;
         }
         unsaved = false;
-        finish();
+        leave();
     }
 
     /** Set when a revert is the last step before closing (every edit was taken back). */
@@ -964,6 +1150,7 @@ public class EditorActivity extends Activity {
         if (revert) {
             Toast.makeText(this, "ImgEdt wasn't allowed to change this photo", Toast.LENGTH_SHORT).show();
             closeAfterRevert = false;
+            stayHere();
             return;
         }
         final android.content.Context app = getApplicationContext();
@@ -972,8 +1159,11 @@ public class EditorActivity extends Activity {
                 .setMessage("ImgEdt can't change this photo. Save the edit as a copy in Pictures/"
                         + ImageUtils.SAVE_FOLDER + " instead?")
                 .setPositiveButton("Save a copy", (d, w) -> saveCopy(file))
-                .setNegativeButton("Keep editing", (d, w) -> //noinspection ResultOfMethodCallIgnored
-                        file.delete())
+                .setNegativeButton("Keep editing", (d, w) -> {
+                    //noinspection ResultOfMethodCallIgnored
+                    file.delete();
+                    stayHere();
+                })
                 .setCancelable(false)
                 .show();
     }
@@ -997,11 +1187,12 @@ public class EditorActivity extends Activity {
                 if (isFinishing()) return;
                 if (!saved) {
                     Toast.makeText(this, "Couldn't save the photo", Toast.LENGTH_SHORT).show();
+                    stayHere();
                     return;
                 }
                 unsaved = false;
                 Toast.makeText(this, "Saved a copy in Pictures/" + ImageUtils.SAVE_FOLDER, Toast.LENGTH_SHORT).show();
-                finish();
+                leave();
             });
         }, "ImgEdtCopy").start();
     }
@@ -1036,8 +1227,16 @@ public class EditorActivity extends Activity {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             Runnable then = pendingPermission;
             pendingPermission = null;
-            if (granted && then != null) then.run();
-            else if (!granted) Toast.makeText(this, "Saving needs access to your photos", Toast.LENGTH_SHORT).show();
+            if (granted && then != null) {
+                then.run();
+            } else if (!granted && android.os.Build.VERSION.SDK_INT == 29 && then != null) {
+                // Android 10 can still ask about this one photo instead.
+                legacyPermissionRefused = true;
+                then.run();
+            } else if (!granted) {
+                Toast.makeText(this, "Saving needs access to your photos", Toast.LENGTH_SHORT).show();
+                stayHere();
+            }
         }
     }
 

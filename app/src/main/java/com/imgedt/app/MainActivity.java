@@ -25,6 +25,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.imgedt.app.gallery.Album;
+import com.imgedt.app.gallery.DateScroller;
 import com.imgedt.app.gallery.MediaQuery;
 import com.imgedt.app.gallery.PhotoCell;
 import com.imgedt.app.gallery.PhotoItem;
@@ -32,6 +33,7 @@ import com.imgedt.app.gallery.SelectionModel;
 import com.imgedt.app.gallery.ThumbnailLoader;
 import com.imgedt.editor.EditorActivity;
 import com.imgedt.editor.PhotoHistory;
+import com.imgedt.editor.PhotoNavigator;
 import com.imgedt.editor.ImageUtils;
 import com.imgedt.editor.ShareIntents;
 import com.imgedt.editor.Ui;
@@ -69,6 +71,9 @@ public class MainActivity extends Activity {
 
     private ThumbnailLoader thumbs;
     private GridView grid;
+    private DateScroller dateScroller;
+    private final java.text.SimpleDateFormat monthYear =
+            new java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault());
     private PhotoAdapter adapter;
     private TextView albumButton;
     private View accessPanel;
@@ -177,7 +182,7 @@ public class MainActivity extends Activity {
         root.addView(column, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Top bar: album chooser, and the system picker
+        // Top bar: album chooser and Select
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(4), 0, dp(4), 0);
@@ -193,10 +198,6 @@ public class MainActivity extends Activity {
             else startSelecting();
         });
         top.addView(selectButton);
-        TextView browse = Ui.textButton(this, getString(R.string.browse));
-        browse.setContentDescription(getString(R.string.browse_description));
-        browse.setOnClickListener(v -> openSystemPicker());
-        top.addView(browse);
         column.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
 
         // Shown when only some photos are allowed (Android 14+)
@@ -227,6 +228,8 @@ public class MainActivity extends Activity {
         grid.setVerticalSpacing(dp(2));
         grid.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         grid.setClipToPadding(false);
+        // The date handle below replaces the plain scroll bar.
+        grid.setVerticalScrollBarEnabled(false);
         adapter = new PhotoAdapter();
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((parent, view, position, id) -> onPhotoTapped(adapter.getItem(position)));
@@ -236,6 +239,34 @@ public class MainActivity extends Activity {
             return true;
         });
         body.addView(grid, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Drag handle on the right edge to jump through the photos by date
+        dateScroller = new DateScroller(this);
+        dateScroller.setHost(new DateScroller.Host() {
+            @Override public int count() { return adapter.getCount(); }
+            @Override public int visibleCount() { return grid.getChildCount(); }
+            @Override public int firstVisible() { return grid.getFirstVisiblePosition(); }
+            @Override public void scrollTo(int position) { grid.setSelection(position); }
+            @Override public String labelFor(int position) {
+                if (album == null || position < 0 || position >= album.photos.size()) return null;
+                return monthYear.format(new java.util.Date(album.photos.get(position).date));
+            }
+        });
+        grid.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            private boolean moving;
+
+            @Override public void onScrollStateChanged(android.widget.AbsListView view, int state) {
+                moving = state != SCROLL_STATE_IDLE;
+                if (moving) dateScroller.onScrolled();
+            }
+
+            @Override public void onScroll(android.widget.AbsListView view, int first, int visible, int total) {
+                // Only while the person scrolls, not when the grid first lays out.
+                if (moving) dateScroller.onScrolled();
+            }
+        });
+        body.addView(dateScroller, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         TextView empty = new TextView(this);
@@ -472,6 +503,12 @@ public class MainActivity extends Activity {
             return;
         }
         Uri uri = MediaQuery.uriFor(p.id);
+        // The editor swipes through the photos in this album, in the grid's order.
+        ArrayList<Uri> order = new ArrayList<>();
+        if (album != null) {
+            for (PhotoItem item : album.photos) order.add(MediaQuery.uriFor(item.id));
+        }
+        PhotoNavigator.setPhotos(order);
         Intent editor = new Intent(this, EditorActivity.class);
         editor.putExtra(EditorActivity.EXTRA_IMAGE_URI, uri);
         editor.setData(uri);
