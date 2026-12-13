@@ -84,6 +84,7 @@
         - 2026-04-01: APK builds successfully (7.2 MB)
         - 2026-12-12: 0.2.0: Telegram-style tools, curves, blur, shapes, text, stickers; runtime libraries removed
         - 2026-12-13: Editing first: saves over the original with history; Telegram's layout for the editor, crop and draw screens
+        - 2026-12-13: Swipe between photos in the editor, date handle in the gallery, one-time save permission, Browse button removed
 
 - Notes
     - Telegram reference repo at telegram-reference/ (not committed)

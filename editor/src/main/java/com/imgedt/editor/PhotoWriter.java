@@ -1,15 +1,18 @@
 package com.imgedt.editor;
 
+import android.Manifest;
 import android.app.PendingIntent;
 import android.app.RecoverableSecurityException;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.IntentSender;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.provider.MediaStore;
 
 import java.io.File;
@@ -26,9 +29,11 @@ import java.util.Map;
  *
  * Android only lets an app change photos it didn't make after the person agrees:
  * on Android 11 and later through a system dialog for that photo
- * ({@link MediaStore#createWriteRequest}), on Android 10 through the dialog attached to
- * the refusal ({@link RecoverableSecurityException}), and before that through the
- * storage permission. {@link #writeOver} reports which of these is needed.
+ * ({@link MediaStore#createWriteRequest}), which Android 12 and later skip once the
+ * app has "Media management" access; on Android 10 through the storage permission
+ * (the app keeps the old storage rules there), or the dialog attached to the refusal
+ * ({@link RecoverableSecurityException}) if that permission was refused; and before
+ * that through the storage permission. {@link #writeOver} reports which is needed.
  */
 final class PhotoWriter {
 
@@ -91,6 +96,14 @@ final class PhotoWriter {
 
     /** Copies {@code source} over the photo at {@code target}, or says what's needed first. */
     static Result writeOver(Context context, File source, Uri target) {
+        return writeOver(context, source, target, true);
+    }
+
+    /**
+     * @param permissionFirst on Android 10, ask once for the storage permission (which
+     *     covers every photo) before falling back to asking about this one photo
+     */
+    static Result writeOver(Context context, File source, Uri target, boolean permissionFirst) {
         Result r = new Result();
         ContentResolver resolver = context.getContentResolver();
         try {
@@ -106,6 +119,13 @@ final class PhotoWriter {
                 } catch (RuntimeException e2) {
                     r.error = e2;
                 }
+            } else if (Build.VERSION.SDK_INT == 29 && permissionFirst && isMediaStore(target)
+                    && Environment.isExternalStorageLegacy()
+                    && context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    != PackageManager.PERMISSION_GRANTED) {
+                // Android 10 keeps the old storage rules for this app: one permission
+                // lets it change any photo, so there is one question instead of one per photo.
+                r.needsPermission = true;
             } else if (Build.VERSION.SDK_INT == 29 && e instanceof RecoverableSecurityException) {
                 r.consent = ((RecoverableSecurityException) e).getUserAction()
                         .getActionIntent().getIntentSender();

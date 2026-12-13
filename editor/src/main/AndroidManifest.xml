@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Only needed to save to Pictures on Android 6 to 9; later versions use MediaStore. -->
+    <!--
+      Android 6 to 10: lets the editor save over photos (and to Pictures) with one
+      question instead of one per photo. Android 10 needs the app's
+      requestLegacyExternalStorage for this.
+    -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
+        android:maxSdkVersion="29" />
+    <!--
+      Android 12 and later: "Media management" special access, which the person can turn
+      on once so saving an edit over a photo doesn't ask every time.
+    -->
+    <uses-permission
+        android:name="android.permission.MANAGE_MEDIA"
+        tools:ignore="ProtectedPermissions" />
 
     <uses-feature
         android:glEsVersion="0x00020000"

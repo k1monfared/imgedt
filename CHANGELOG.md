@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Done or Back saves the edit over the original photo, as an editor should. The original is kept in the app, so an edited photo opens with its edit still adjustable, and Original puts it back exactly as it was. Android 10 and later ask once per photo; other file types, or a refusal, save a copy instead
 - Edited photos show a pencil mark in the gallery
 - Select button in the gallery for picking several photos; a tap on a photo now opens it for editing
+- Swipe the photo left or right in the editor to save it and go to the next or previous photo in the gallery
+- A date handle on the right edge of the gallery: drag it to jump through your photos, with the month and year shown as you go
+- Saving no longer has to ask about every photo: Android 12 and later offer "Media management" once, and Android 10 asks once for storage access. Android 11 still asks per photo
 
 ### Changed
 - The editor now follows Telegram's layout and feel:
@@ -23,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The crop screen follows Telegram's too: its straightening wheel (-45 to +45 degrees, with the angle shown), mirror and rotate beside the wheel and lit while in effect, and cancel and done icons
 - The draw screen follows Telegram's: undo and redo at the top left, Clear all at the top right, the size wedge on the left edge, and a color circle that shows the color in use
 - Sharing moved to an icon in the editor and to Select in the gallery
+- The Browse button is gone from the gallery. The system photo picker is still there as "Choose photos" when the app has no photo access
 - Shapes, text, stickers and lines stay editable after you leave the Draw screen: open Draw again to move, change, delete or undo them. Drawings become flat only after a crop or rotate.
 
 ### Fixed
