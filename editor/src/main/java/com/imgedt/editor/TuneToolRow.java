@@ -11,13 +11,12 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 /**
  * A single adjustment row in the Tune panel. Shows the tool name on the left
  * (crossfading to the current value while the slider is being dragged) and
- * a SeekBar on the right. Follows the layout and animation pattern from
+ * a slider on the right. Follows the layout and animation pattern from
  * Telegram's PhotoEditToolCell.
  */
 public class TuneToolRow extends FrameLayout {
@@ -28,7 +27,7 @@ public class TuneToolRow extends FrameLayout {
 
     private final TextView nameTextView;
     private final TextView valueTextView;
-    private final SeekBar seekBar;
+    private final ToolSlider slider;
     private final int toolIndex;
     private final boolean centered;
 
@@ -65,39 +64,28 @@ public class TuneToolRow extends FrameLayout {
         valueLp.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
         addView(valueTextView, valueLp);
 
-        // SeekBar (right zone, 96dp left margin, 24dp right margin)
-        seekBar = new SeekBar(context);
+        // Slider (right zone, 96dp left margin, 24dp right margin), Telegram's seek bar
+        slider = new ToolSlider(context);
         if (centered) {
-            seekBar.setMax(200);
-            seekBar.setProgress((int) (initialValue + 100));
+            slider.setRange(-100, 100, true);
         } else {
-            seekBar.setMax(100);
-            seekBar.setProgress((int) initialValue);
+            slider.setRange(0, 100, false);
         }
+        slider.setValue(Math.round(initialValue));
         FrameLayout.LayoutParams seekLp = new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(40));
         seekLp.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
-        seekLp.leftMargin = dp(96);
-        seekLp.rightMargin = dp(24);
-        addView(seekBar, seekLp);
+        seekLp.leftMargin = dp(88);
+        seekLp.rightMargin = dp(16);
+        addView(slider, seekLp);
 
         updateValueText(initialValue);
 
-        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                float value = centered ? (progress - 100) : progress;
-                callback.onToolValueChanged(toolIndex, value);
-                updateValueText(value);
-                showValue();
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar bar) {}
-
-            @Override
-            public void onStopTrackingTouch(SeekBar bar) {}
+        slider.setListener((s, value, fromUser) -> {
+            if (!fromUser) return;
+            callback.onToolValueChanged(toolIndex, value);
+            updateValueText(value);
+            showValue();
         });
     }
 
@@ -111,11 +99,7 @@ public class TuneToolRow extends FrameLayout {
         valueTextView.setAlpha(0.0f);
         nameTextView.setAlpha(1.0f);
 
-        if (centered) {
-            seekBar.setProgress(100);
-        } else {
-            seekBar.setProgress(0);
-        }
+        slider.setValue(0);
         updateValueText(0);
     }
 
