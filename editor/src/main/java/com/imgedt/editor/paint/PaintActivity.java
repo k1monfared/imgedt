@@ -14,7 +14,6 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -37,12 +36,26 @@ public class PaintActivity extends Activity implements PaintView.Listener {
     private static final String[] FONTS = {"Sans", "Serif", "Mono", "Narrow"};
     private static final String[] ALIGN = {"Left", "Center", "Right"};
 
+    private static final int[] BRUSH_ICONS = {
+            R.drawable.ic_brush_pen, R.drawable.ic_brush_arrow, R.drawable.ic_brush_marker,
+            R.drawable.ic_brush_neon, R.drawable.ic_paint_eraser};
+    /** Brush width range, in dp, that the size slider covers. */
+    static final float MIN_SIZE_DP = 1f;
+    static final float MAX_SIZE_DP = 60f;
+    static final float DEFAULT_SIZE_DP = 8f;
+
     private EditSession session;
     private PaintView paintView;
+    private SizeSlider sizeSlider;
     private ImageView undoBtn, redoBtn;
+    private TextView clearBtn;
     private LinearLayout toolRow, optionRow, colorRow;
-    private SeekBar sizeBar;
-    private final TextView[] toolButtons = new TextView[BRUSH_NAMES.length + 3];
+    private View colorCircle;
+    /** Brush buttons, then the shapes button. */
+    private final ImageView[] toolButtons = new ImageView[BRUSH_NAMES.length + 1];
+    private final TextView[] tabs = new TextView[3];
+    private final java.util.List<View> swatches = new java.util.ArrayList<>();
+    private final java.util.List<Integer> swatchColors = new java.util.ArrayList<>();
     private int shapeType = DrawOp.Shape.RECTANGLE;
     private boolean shapeFilled;
     private int selectedTool; // index into toolButtons
@@ -62,7 +75,15 @@ public class PaintActivity extends Activity implements PaintView.Listener {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
-        int panelHeight = dp(168);
+        // Colors, options, tools, then the bottom bar: Draw layout
+        int panelHeight = dp(44 + 40 + 48 + 48);
+
+        FrameLayout paintArea = new FrameLayout(this);
+        FrameLayout.LayoutParams areaLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        areaLp.topMargin = dp(52);
+        areaLp.bottomMargin = panelHeight;
+        root.addView(paintArea, areaLp);
 
         paintView = new PaintView(this);
         paintView.setListener(this);
@@ -70,12 +91,21 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         // Earlier drawings come back editable; only what went through a crop is flat.
         paintView.setPhoto(session.base.getWidth(), session.base.getHeight(), bg,
                 session.drawingBase, session.drawOps);
-        paintView.setBrushSize(dp(8));
-        FrameLayout.LayoutParams pvLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        pvLp.topMargin = dp(52);
-        pvLp.bottomMargin = panelHeight;
-        root.addView(paintView, pvLp);
+        paintView.setBrushSize(dp(DEFAULT_SIZE_DP));
+        paintArea.addView(paintView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Brush size: a wedge on the left edge, over the photo
+        sizeSlider = new SizeSlider(this);
+        sizeSlider.setFraction(fractionForSize(DEFAULT_SIZE_DP));
+        sizeSlider.setListener(f -> {
+            float px = dp(sizeForFraction(f));
+            paintView.setBrushSize(px);
+            sizeSlider.setPreview(px / 2f, previewColor());
+        });
+        sizeSlider.setPreview(dp(DEFAULT_SIZE_DP) / 2f, Color.WHITE);
+        paintArea.addView(sizeSlider, new FrameLayout.LayoutParams(
+                dp(112), dp(240), Gravity.LEFT | Gravity.CENTER_VERTICAL));
 
         root.addView(buildTopBar(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.TOP));
@@ -86,78 +116,72 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         root.addView(panel, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, panelHeight, Gravity.BOTTOM));
 
-        // Brush size and colors
-        LinearLayout sizeRow = new LinearLayout(this);
-        sizeRow.setGravity(Gravity.CENTER_VERTICAL);
-        sizeRow.setPadding(dp(12), 0, dp(12), 0);
-        TextView sizeLabel = new TextView(this);
-        sizeLabel.setText("Size");
-        sizeLabel.setTextColor(Color.WHITE);
-        sizeRow.addView(sizeLabel);
-        sizeBar = new SeekBar(this);
-        sizeBar.setMax(60);
-        sizeBar.setProgress(8);
-        sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                paintView.setBrushSize(dp(Math.max(1, p)));
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar s) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar s) {
-            }
-        });
-        sizeRow.addView(sizeBar, new LinearLayout.LayoutParams(0, dp(40), 1));
-        panel.addView(sizeRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
-
+        // Colors: the one in use has a white ring
         colorRow = new LinearLayout(this);
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
         colorRow.setPadding(dp(8), 0, dp(8), 0);
         for (int c : ColorPicker.PALETTE) addSwatch(c);
         TextView custom = Ui.textButton(this, "+");
-        custom.setContentDescription("Pick a color");
-        custom.setOnClickListener(v -> ColorPicker.show(this, paintView.getBrushColor(), this::setColor));
+        custom.setTextSize(20);
+        custom.setContentDescription("More colors");
+        custom.setOnClickListener(v -> ColorPicker.show(this, currentColor(), this::setColor));
         colorRow.addView(custom);
-        panel.addView(scroll(colorRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        panel.addView(scroll(colorRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
 
         optionRow = new LinearLayout(this);
         optionRow.setGravity(Gravity.CENTER_VERTICAL);
         optionRow.setPadding(dp(4), 0, dp(4), 0);
         panel.addView(scroll(optionRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
 
+        // Tools: the current color first, then the brushes and shapes, as in the original
         toolRow = new LinearLayout(this);
-        toolRow.setGravity(Gravity.CENTER_VERTICAL);
+        toolRow.setGravity(Gravity.CENTER);
+        colorCircle = new View(this);
+        colorCircle.setContentDescription("Color in use. Tap for more colors");
+        colorCircle.setOnClickListener(v -> ColorPicker.show(this, currentColor(), this::setColor));
+        LinearLayout.LayoutParams ccLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        ccLp.leftMargin = dp(9);
+        ccLp.rightMargin = dp(9);
+        toolRow.addView(colorCircle, ccLp);
         for (int i = 0; i < BRUSH_NAMES.length; i++) {
             final int index = i;
-            toolButtons[i] = toolButton(BRUSH_NAMES[i], v -> selectBrush(index));
+            toolButtons[i] = toolButton(BRUSH_ICONS[i], BRUSH_NAMES[i], v -> selectBrush(index));
         }
         int s = BRUSH_NAMES.length;
-        toolButtons[s] = toolButton("Shape", v -> selectShapeTool());
-        toolButtons[s + 1] = toolButton("Text", v -> addText());
-        toolButtons[s + 2] = toolButton("Sticker", v -> StickerPicker.show(this, this::addSticker));
-        panel.addView(scroll(toolRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+        toolButtons[s] = toolButton(R.drawable.ic_brush_shape, "Shapes", v -> selectShapeTool());
+        LinearLayout toolLine = new LinearLayout(this);
+        toolLine.setGravity(Gravity.CENTER);
+        toolLine.addView(scroll(toolRow), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        panel.addView(toolLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+
+        panel.addView(buildBottomBar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
         setContentView(root);
         Ui.padForSystemBars(root);
 
         selectBrush(0);
+        refreshColorViews(paintView.getBrushColor());
         onHistoryChanged();
     }
 
+    static float sizeForFraction(float f) {
+        // Squared, so the thin sizes get most of the wedge
+        float c = Math.max(0f, Math.min(1f, f));
+        return MIN_SIZE_DP + (MAX_SIZE_DP - MIN_SIZE_DP) * c * c;
+    }
+
+    static float fractionForSize(float sizeDp) {
+        float t = (sizeDp - MIN_SIZE_DP) / (MAX_SIZE_DP - MIN_SIZE_DP);
+        return (float) Math.sqrt(Math.max(0f, Math.min(1f, t)));
+    }
+
+    /** Undo and redo at the top left, Clear all at the top right, as in the original. */
     private View buildTopBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Ui.PANEL);
         bar.setPadding(dp(4), 0, dp(4), 0);
-
-        TextView cancel = Ui.textButton(this, "Cancel");
-        cancel.setOnClickListener(v -> confirmCancel());
-        bar.addView(cancel);
-        Ui.addSpacer(bar);
 
         undoBtn = Ui.iconButton(this, R.drawable.ic_undo);
         undoBtn.setContentDescription("Undo");
@@ -167,40 +191,106 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         redoBtn.setContentDescription("Redo");
         redoBtn.setOnClickListener(v -> paintView.redo());
         bar.addView(redoBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        Ui.addSpacer(bar);
 
-        TextView clear = Ui.textButton(this, "Clear");
-        clear.setOnClickListener(v -> {
+        clearBtn = Ui.textButton(this, "Clear all");
+        clearBtn.setOnClickListener(v -> {
             if (!paintView.canUndo()) return;
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setMessage("Remove everything you drew in this session?")
-                    .setPositiveButton("Clear", (d, w) -> paintView.clearAll())
+                    .setPositiveButton("Clear all", (d, w) -> paintView.clearAll())
                     .setNegativeButton("Keep", null)
                     .show();
         });
-        bar.addView(clear);
-        Ui.addSpacer(bar);
-
-        TextView done = Ui.textButton(this, "Done");
-        done.setTextColor(Ui.ACCENT);
-        done.setOnClickListener(v -> applyDrawing());
-        bar.addView(done);
+        bar.addView(clearBtn);
         return bar;
+    }
+
+    /** Cancel at the bottom left, Done at the bottom right, Draw, Sticker and Text between. */
+    private View buildBottomBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView cancel = Ui.iconButton(this, R.drawable.ic_close);
+        cancel.setContentDescription("Cancel");
+        cancel.setOnClickListener(v -> confirmCancel());
+        bar.addView(cancel, new LinearLayout.LayoutParams(dp(56), dp(48)));
+
+        String[] names = {"Draw", "Sticker", "Text"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView tab = Ui.textButton(this, names[i]);
+            tab.setTextSize(13);
+            tab.setOnClickListener(v -> onTab(index));
+            tabs[i] = tab;
+            bar.addView(tab, new LinearLayout.LayoutParams(0, dp(48), 1));
+        }
+        highlightTab(0);
+
+        ImageView done = Ui.iconButton(this, R.drawable.ic_done);
+        done.setContentDescription("Done");
+        done.setColorFilter(Ui.ACCENT, android.graphics.PorterDuff.Mode.SRC_IN);
+        done.setOnClickListener(v -> applyDrawing());
+        bar.addView(done, new LinearLayout.LayoutParams(dp(56), dp(48)));
+        return bar;
+    }
+
+    private void onTab(int index) {
+        if (index == 0) {
+            paintView.select(null);
+            if (selectedTool == BRUSH_NAMES.length) selectShapeTool();
+            else selectBrush(selectedTool);
+        } else if (index == 1) {
+            StickerPicker.show(this, this::addSticker);
+        } else {
+            addText();
+        }
+    }
+
+    private void highlightTab(int index) {
+        for (int i = 0; i < tabs.length; i++) {
+            if (tabs[i] != null) tabs[i].setTextColor(i == index ? Color.WHITE : 0x99FFFFFF);
+        }
     }
 
     // ------------------------------------------------------------- tools
 
-    private TextView toolButton(String name, View.OnClickListener l) {
-        TextView tv = Ui.textButton(this, name);
-        tv.setOnClickListener(l);
-        toolRow.addView(tv);
-        return tv;
+    private ImageView toolButton(int icon, String name, View.OnClickListener l) {
+        ImageView iv = Ui.iconButton(this, icon);
+        iv.setContentDescription(name);
+        iv.setOnClickListener(l);
+        toolRow.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return iv;
     }
 
     private void highlightTool(int index) {
         selectedTool = index;
+        refreshToolButtons();
+        highlightTab(0);
+    }
+
+    /**
+     * The chosen brush sits on a light circle and is drawn in the color in use, so
+     * the color shows on the brush itself. The eraser stays white.
+     */
+    private void refreshToolButtons() {
+        int color = paintView.getBrushColor();
         for (int i = 0; i < toolButtons.length; i++) {
-            toolButtons[i].setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+            boolean on = i == selectedTool;
+            boolean eraser = i < BRUSH_NAMES.length && BRUSHES[i] == DrawOp.Stroke.ERASER;
+            int tint = on && !eraser ? visibleTint(color) : Color.WHITE;
+            toolButtons[i].setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN);
+            toolButtons[i].setBackground(on ? Ui.circle(0x30FFFFFF, 0, 0) : null);
+            toolButtons[i].setAlpha(on ? 1f : 0.75f);
         }
+    }
+
+    /** Black and very dark colors would vanish on the dark panel, so they show as gray. */
+    static int visibleTint(int color) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        if (hsv[2] < 0.25f) return 0xFF8E8E93;
+        return color | 0xFF000000;
     }
 
     private void selectBrush(int index) {
@@ -208,7 +298,9 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         paintView.setBrush(BRUSHES[index]);
         highlightTool(index);
         optionRow.removeAllViews();
-        colorRow.setAlpha(BRUSHES[index] == DrawOp.Stroke.ERASER ? 0.3f : 1f);
+        boolean eraser = BRUSHES[index] == DrawOp.Stroke.ERASER;
+        colorRow.setAlpha(eraser ? 0.3f : 1f);
+        colorCircle.setAlpha(eraser ? 0.3f : 1f);
     }
 
     private void selectShapeTool() {
@@ -216,6 +308,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         paintView.setShape(shapeType, shapeFilled);
         highlightTool(BRUSH_NAMES.length);
         colorRow.setAlpha(1f);
+        colorCircle.setAlpha(1f);
         showShapeOptions();
     }
 
@@ -245,12 +338,25 @@ public class PaintActivity extends Activity implements PaintView.Listener {
 
     private void addSwatch(int color) {
         View sw = new View(this);
-        sw.setBackground(Ui.circle(color, 0x80FFFFFF, dp(1)));
         sw.setOnClickListener(v -> setColor(color));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(26), dp(26));
-        lp.leftMargin = dp(5);
-        lp.rightMargin = dp(5);
+        sw.setContentDescription("Color");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        lp.leftMargin = dp(4);
+        lp.rightMargin = dp(4);
         colorRow.addView(sw, lp);
+        swatches.add(sw);
+        swatchColors.add(color);
+    }
+
+    /** The color of the selected text or shape, or the brush color. */
+    private int currentColor() {
+        DrawOp.Entity e = paintView.getSelected();
+        return e != null ? e.color : paintView.getBrushColor();
+    }
+
+    private int previewColor() {
+        return paintView.getBrush() == DrawOp.Stroke.ERASER && selectedTool < BRUSH_NAMES.length
+                ? 0x80FFFFFF : paintView.getBrushColor();
     }
 
     private void setColor(int color) {
@@ -259,6 +365,23 @@ public class PaintActivity extends Activity implements PaintView.Listener {
                 && selectedTool < BRUSH_NAMES.length) {
             selectBrush(0);
         }
+        refreshColorViews(color);
+    }
+
+    /** Shows the color in use: on the color circle, the chosen brush and a ring on its swatch. */
+    private void refreshColorViews(int color) {
+        colorCircle.setBackground(Ui.circle(color, Color.WHITE, dp(2)));
+        for (int i = 0; i < swatches.size(); i++) {
+            int c = swatchColors.get(i);
+            boolean on = (c | 0xFF000000) == (color | 0xFF000000);
+            View sw = swatches.get(i);
+            sw.setBackground(Ui.circle(c, on ? Color.WHITE : 0x80FFFFFF, dp(on ? 3 : 1)));
+            sw.setScaleX(on ? 1.15f : 1f);
+            sw.setScaleY(on ? 1.15f : 1f);
+            sw.setSelected(on);
+        }
+        refreshToolButtons();
+        sizeSlider.setPreview(paintView.getBrushSize() / 2f, previewColor());
     }
 
     // ---------------------------------------------------------- entities
@@ -351,6 +474,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
 
     @Override
     public void onHistoryChanged() {
+        clearBtn.setAlpha(paintView.canUndo() ? 1f : 0.35f);
         undoBtn.setEnabled(paintView.canUndo());
         undoBtn.setAlpha(paintView.canUndo() ? 1f : 0.35f);
         redoBtn.setEnabled(paintView.canRedo());
@@ -359,6 +483,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
 
     @Override
     public void onSelectionChanged(DrawOp.Entity selected) {
+        refreshColorViews(selected != null ? selected.color : paintView.getBrushColor());
         if (selected != null) {
             colorRow.setAlpha(selected instanceof DrawOp.Text ? 1f : 0.3f);
             showEntityOptions(selected);
