@@ -163,6 +163,11 @@ public class PaintView extends View {
         this.brushSizePx = size;
     }
 
+    /** Brush width in screen pixels. */
+    public float getBrushSize() {
+        return brushSizePx;
+    }
+
     /** Kept for older callers: scales the color's alpha. */
     public void setBrushAlpha(float alpha) {
         color = Color.argb(Math.round(255 * Math.max(0, Math.min(1, alpha))),
