@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Blur mode: a soft drop made of dots fading outward -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M12,3.5C9.2,7.4 6,10.9 6,14.5a6,6 0,0 0,12 0C18,10.9 14.8,7.4 12,3.5zM12,18.5a4,4 0,0 1,-4 -4c0,-2 1.6,-4.4 4,-7.6c2.4,3.2 4,5.6 4,7.6a4,4 0,0 1,-4 4z"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M3,6m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0M21,6m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0M3,12m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0M21,12m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0M3,18m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0M21,18m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0"/>
+</vector>

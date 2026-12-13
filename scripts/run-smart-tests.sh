@@ -102,6 +102,7 @@ add_all_tests() {
     add_jvm_test "${PKG}.PhotoWriterFormatTest"
     add_instrumented_test "${PKG}.PhotoHistoryTest"
     add_instrumented_test "${PKG}.EditorSaveTest"
+    add_jvm_test "${PKG}.TuneControlsTest"
 }
 
 map_source_to_tests() {
@@ -225,6 +226,9 @@ map_source_to_tests() {
             add_instrumented_test "${PKG}.PerformanceTest"
             ;;
 
+        TintToolRow.java|RadioDot.java|CropRotationWheel.java|TuneControlsTest.java)
+            add_jvm_test "${PKG}.TuneControlsTest"
+            ;;
         ShareIntents.java|ShareIntentsTest.java)
             add_jvm_test "${PKG}.ShareIntentsTest"
             ;;
@@ -237,7 +241,7 @@ map_source_to_tests() {
 
         # Files with no tests yet
         CropActivity.java|ToolSlider.java|\
-        CropRotationWheel.java|TuneToolRow.java|ShareProvider.java|\
+        TuneToolRow.java|ShareProvider.java|\
         Ui.java|CurvesView.java|BlurControlView.java|ColorPicker.java|StickerPicker.java|\
         MainActivity.java|SelectionActivity.java|MediaQuery.java|ThumbnailLoader.java|PhotoCell.java)
             SKIPPED_FILES+=("$basename")

@@ -4,12 +4,19 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.util.TypedValue;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
+import java.util.Locale;
+
 /**
- * A horizontal rotation wheel for fine-grained rotation control (-45 to +45 degrees).
+ * The straightening wheel, drawn and dragged like Telegram's CropRotationWheel:
+ * ticks every 5 degrees on a turning drum that fades at its edges, the turned
+ * part in blue, a blue marker in the middle and the angle written above it.
+ * Turns from -45 to +45 degrees.
  */
 public class CropRotationWheel extends View {
 
@@ -18,102 +25,122 @@ public class CropRotationWheel extends View {
         void onRotationEnded(float angle);
     }
 
-    private static final float MAX_ANGLE = 90f;
-    private static final float TICK_SPACING = 5f;
-    private static final float SNAP_THRESHOLD = 0.5f;
+    static final float MAX_ANGLE = 45f;
+    private static final float DELTA_ANGLE = 5f;
+    private static final int BLUE = 0xFF51BDF3;
 
-    private final Paint tickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint centerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint whitePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bluePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF tempRect = new RectF();
 
-    private float rotation = 0;
-    private float lastTouchX;
-    private float density;
-
+    private float angle = 0;
+    private float prevX;
+    private String degreesText = "0.0º";
     private Listener listener;
 
     public CropRotationWheel(Context context) {
         super(context);
-        density = getResources().getDisplayMetrics().density;
-
-        tickPaint.setColor(0x88FFFFFF);
-        tickPaint.setStrokeWidth(dp(1));
-        centerPaint.setColor(0xFF4FC3F7);
-        centerPaint.setStrokeWidth(dp(2));
-        labelPaint.setColor(0xAAFFFFFF);
-        labelPaint.setTextSize(dp(11));
-        labelPaint.setTextAlign(Paint.Align.CENTER);
+        whitePaint.setColor(Color.WHITE);
+        bluePaint.setColor(BLUE);
+        textPaint.setColor(Color.WHITE);
+        textPaint.setTextSize(dp(14));
+        setContentDescription("Straighten");
     }
 
     public void setListener(Listener listener) {
         this.listener = listener;
     }
 
-    public float getRotation() {
-        return rotation;
+    public float getAngle() {
+        return angle;
     }
 
-    public void setRotation(float angle) {
-        this.rotation = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, angle));
+    public void setAngle(float value) {
+        angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, value));
+        float shown = Math.abs(angle) < 0.099f ? Math.abs(angle) : angle;
+        degreesText = String.format(Locale.US, "%.1fº", shown);
         invalidate();
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        float x = ev.getX();
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                prevX = x;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                float density = getResources().getDisplayMetrics().density;
+                float next = angle + (float) ((prevX - x) / density / Math.PI / 1.65f);
+                next = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, next));
+                if (Math.abs(next - angle) > 0.001f) {
+                    if (Math.abs(next) < 0.05f) next = 0;
+                    if (Math.floor(angle / 2.5f) != Math.floor(next / 2.5f)
+                            || (Math.abs(Math.abs(next) - MAX_ANGLE) < 0.001f
+                            && Math.abs(Math.abs(angle) - MAX_ANGLE) >= 0.001f)) {
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    setAngle(next);
+                    if (listener != null) listener.onRotationChanged(angle);
+                    prevX = x;
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (listener != null) listener.onRotationEnded(angle);
+                announceForAccessibility(degreesText);
+                return true;
+        }
+        return super.onTouchEvent(ev);
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float cx = getWidth() / 2f;
-        float cy = getHeight() / 2f;
-        float halfW = getWidth() / 2f;
+        int width = getWidth();
+        int height = getHeight();
 
-        // Pixels per degree
-        float pxPerDeg = halfW / MAX_ANGLE * 0.8f;
+        float turned = -angle * 2;
+        float delta = turned % DELTA_ANGLE;
+        int segments = (int) Math.floor(turned / DELTA_ANGLE);
 
-        // Draw ticks
-        for (float deg = -MAX_ANGLE; deg <= MAX_ANGLE; deg += TICK_SPACING) {
-            float x = cx + (deg - rotation) * pxPerDeg;
-            if (x < 0 || x > getWidth()) continue;
-
-            boolean isMajor = Math.abs(deg) % 15 < 0.1f;
-            float tickH = isMajor ? dp(12) : dp(6);
-            tickPaint.setColor(isMajor ? 0xCCFFFFFF : 0x66FFFFFF);
-            canvas.drawLine(x, cy - tickH / 2, x, cy + tickH / 2, tickPaint);
-
-            if (isMajor) {
-                String label = deg == 0 ? "0" : String.format("%.0f", deg);
-                canvas.drawText(label, x, cy + tickH / 2 + dp(12), labelPaint);
+        for (int i = 0; i < 16; i++) {
+            int a = i;
+            Paint paint = (a < segments || (a == 0 && delta < 0)) ? bluePaint : whitePaint;
+            drawLine(canvas, a, delta, width, height, a == segments || (a == 0 && segments == -1), paint);
+            if (i != 0) {
+                a = -i;
+                paint = a > segments ? bluePaint : whitePaint;
+                drawLine(canvas, a, delta, width, height, a == segments + 1, paint);
             }
         }
 
-        // Center indicator
-        canvas.drawLine(cx, cy - dp(14), cx, cy + dp(14), centerPaint);
+        bluePaint.setAlpha(255);
+        tempRect.set((width - dp(2.5f)) / 2f, (height - dp(22)) / 2f,
+                (width + dp(2.5f)) / 2f, (height + dp(22)) / 2f);
+        canvas.drawRoundRect(tempRect, dp(2), dp(2), bluePaint);
+
+        float tx = (width - textPaint.measureText(degreesText)) / 2f;
+        canvas.drawText(degreesText, tx, dp(14), textPaint);
     }
 
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        switch (event.getAction()) {
-            case MotionEvent.ACTION_DOWN:
-                lastTouchX = event.getX();
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                float dx = event.getX() - lastTouchX;
-                lastTouchX = event.getX();
-                float halfW = getWidth() / 2f;
-                float pxPerDeg = halfW / MAX_ANGLE * 0.8f;
-                float newRotation = rotation - dx / pxPerDeg;
-                newRotation = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, newRotation));
-                if (Math.abs(newRotation) < SNAP_THRESHOLD) newRotation = 0;
-                if (newRotation != rotation) {
-                    rotation = newRotation;
-                    invalidate();
-                    if (listener != null) listener.onRotationChanged(rotation);
-                }
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (listener != null) listener.onRotationEnded(rotation);
-                return true;
-        }
-        return false;
+    private void drawLine(Canvas canvas, int i, float delta, int width, int height,
+                          boolean center, Paint paint) {
+        float radius = width / 2f - dp(70);
+        if (radius <= 0) return;
+        double a = 90 - (i * DELTA_ANGLE + delta);
+        float val = (float) (radius * Math.cos(Math.toRadians(a)));
+        float x = width / 2f + val;
+        float f = Math.abs(val) / radius;
+        int alpha = Math.min(255, Math.max(0, (int) ((1f - f * f) * 255)));
+        if (center) paint = bluePaint;
+        paint.setAlpha(alpha);
+        float w = center ? 4 : 2;
+        float h = center ? dp(16) : dp(12);
+        canvas.drawRect(x - w / 2, (height - h) / 2, x + w / 2, (height + h) / 2, paint);
     }
 
     private float dp(float value) {
