@@ -1,5 +1,5 @@
 - ImgEdt
-    - status: Beta | mode: Claude Code | updated: 2026-12-12 | version: 0.2.0
+    - status: Beta | mode: Claude Code | updated: 2026-12-13 | version: 0.2.0
     - website: https://k1monfared.github.io/imgedt/
     - An open source, GPU-accelerated photo editor for Android
 
@@ -51,13 +51,13 @@
         - [x] Vignette: radial distance with sigmoid falloff
         - [x] Grain: 3D Perlin noise with luma-dependent density
         - [x] Sharpen: Laplacian edge enhancement (separate pass)
-        - [x] Tint: shadows and highlights colors and strengths
+        - [x] Tint: colors for shadows and highlights, as rows at the end of the list
         - [x] Curves: five-point curves for all channels and for red, green and blue
         - [x] Blur: radial or linear with drag, pinch and twist handles
         - [x] Hold the photo to compare with the original
     - Crop and Rotate:
         - [x] 13 aspect ratios (Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16)
-        - [x] Free rotation from -90 to +90 degrees with rotation wheel, plus 90-degree turns
+        - [x] straightening wheel (-45 to +45 degrees) with mirror and 90-degree turns beside it
         - [x] Horizontal mirror
         - [x] Expand mode toggle (allow black areas vs. zoom to fill)
         - [x] Pinch-to-zoom and pan
@@ -74,12 +74,13 @@
         - [x] Drawings on their own layer, never recolored by adjustments
     - App:
         - [x] Gallery of all photos with albums, newest first
-        - [x] Numbered multi-select in tap order; share several at once
+        - [x] Tap a photo to edit it; pencil mark on edited photos
+        - [x] Select picks several photos with numbered checks in tap order; share several at once
         - [x] Review screen for several photos: edit each, remove, share all, save edited ones
         - [x] Receives one or several photos from other apps (Share, Edit, Open with)
         - [x] System photo picker as a no-permission fallback
         - [x] Photo access only for the gallery grid, asked once; works without it
-        - [x] Save to gallery at full resolution (JPEG quality 95)
+        - [x] Done or Back saves over the original photo; the original is kept in the app so the edit stays adjustable and Original restores it
         - [x] Share the edited photo
         - [x] Unsaved edit survives Android closing the app
         - [x] No network permission, no runtime libraries
@@ -168,7 +169,10 @@
         - build.gradle: App module config (applicationId, version)
     - editor/
         - src/main/java/com/imgedt/editor/
-            - EditorActivity.java: Main editor: Tune, Tint, Curves, Blur, save, share
+            - EditorActivity.java: Main editor: Adjust, Blur, Curves, save over the original, share
+            - PhotoHistory.java: Keeps each edited photo's original and edit in app storage
+            - PhotoWriter.java: Writes over a photo, asking Android for consent when needed
+            - ToolSlider.java, TuneToolRow.java, TintToolRow.java, RadioDot.java: controls
             - EditSession.java: The photo and drawing layer shared by the screens
             - ImageUtils.java: Decoding, EXIF orientation, saving
             - ShareProvider.java: Shares the edited photo with other apps
@@ -186,7 +190,7 @@
                 - CropActivity.java: Crop screen with ratios and controls
                 - CropView.java: Image pan/zoom/rotate gestures, full-size crop
                 - CropAreaView.java: Crop overlay with draggable handles
-                - CropRotationWheel.java: Horizontal rotation control
+                - CropRotationWheel.java: straightening wheel
                 - CropState.java: Crop transform state
             - paint/
                 - PaintActivity.java: Draw screen with tools and options

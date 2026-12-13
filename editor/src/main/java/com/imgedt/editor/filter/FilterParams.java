@@ -12,10 +12,10 @@ public class FilterParams {
 
     /** Tint colors offered for shadows and highlights (0 = none). */
     public static final int[] SHADOW_TINTS = {
-            0, 0xFFE25555, 0xFFEE8A3A, 0xFFE8C53A, 0xFF7CC47F, 0xFF5FB6CC, 0xFF2F6FB8, 0xFF7A4CA8
+            0, 0xFFFF4D4D, 0xFFF48022, 0xFFFFCD00, 0xFF81D281, 0xFF71C5D6, 0xFF0072BC, 0xFF662D91
     };
     public static final int[] HIGHLIGHT_TINTS = {
-            0, 0xFFF0A08F, 0xFFF0C99A, 0xFFF0E08A, 0xFFAEE6B4, 0xFF9AD9E3, 0xFF6FA3D6, 0xFFD0A6E6
+            0, 0xFFEF9286, 0xFFEACEA2, 0xFFF2E17C, 0xFFA4EDAE, 0xFF89DCE5, 0xFF2E8BC8, 0xFFCD98E5
     };
 
     // Slider values (user-facing, -100 to 100 or 0 to 100)

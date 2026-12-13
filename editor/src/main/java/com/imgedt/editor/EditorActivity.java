@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.TextureView;
@@ -66,10 +67,10 @@ public class EditorActivity extends Activity {
     /** Longest side of the previews handed to the crop and draw screens. */
     private static final int SCREEN_PREVIEW_SIDE = 2048;
 
+    // three tune modes, in the order of its icons.
     private static final int PANEL_TOOLS = 0;
-    private static final int PANEL_TINT = 1;
+    private static final int PANEL_BLUR = 1;
     private static final int PANEL_CURVES = 2;
-    private static final int PANEL_BLUR = 3;
 
     // Slider rows, in order. Indices into getToolValue/setToolValue.
     private static final String[] TOOL_NAMES = {
@@ -90,15 +91,14 @@ public class EditorActivity extends Activity {
     private View busyShield;
 
     private FrameLayout panelContent;
-    private final View[] panels = new View[4];
-    private final TextView[] panelTabs = new TextView[4];
+    private final View[] panels = new View[3];
+    private final ImageView[] panelTabs = new ImageView[3];
     private TuneToolRow[] toolRows;
     private ImageView cropTab, drawTab, tuneTab;
     private CurvesView curvesView;
-    private final TextView[] curveChannelButtons = new TextView[4];
+    private final RadioDot[] curveChannelButtons = new RadioDot[4];
     private final TextView[] blurButtons = new TextView[3];
-    private LinearLayout shadowTintRow, highlightTintRow;
-    private ToolSlider shadowIntensity, highlightIntensity;
+    private TintToolRow shadowTintRow, highlightTintRow;
 
     private boolean unsaved;
     private boolean returnResult;
@@ -510,15 +510,18 @@ public class EditorActivity extends Activity {
     // ------------------------------------------------------ tune panels
 
     private View buildPanelTabs() {
+        // tune, blur and curves icons, side by side in the middle.
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);
-        String[] names = {"Tools", "Tint", "Curves", "Blur"};
-        for (int i = 0; i < names.length; i++) {
+        int[] icons = {R.drawable.ic_tab_tune, R.drawable.ic_mode_blur, R.drawable.ic_mode_curves};
+        String[] names = {"Adjust", "Blur", "Curves"};
+        for (int i = 0; i < icons.length; i++) {
             final int index = i;
-            TextView tv = Ui.textButton(this, names[i]);
-            tv.setOnClickListener(v -> showPanel(index));
-            panelTabs[i] = tv;
-            row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            ImageView iv = Ui.iconButton(this, icons[i]);
+            iv.setContentDescription(names[i]);
+            iv.setOnClickListener(v -> showPanel(index));
+            panelTabs[i] = iv;
+            row.addView(iv, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT));
         }
         return row;
     }
@@ -526,9 +529,8 @@ public class EditorActivity extends Activity {
     private void buildPanels() {
         panelContent.removeAllViews();
         panels[PANEL_TOOLS] = buildToolsPanel();
-        panels[PANEL_TINT] = buildTintPanel();
-        panels[PANEL_CURVES] = buildCurvesPanel();
         panels[PANEL_BLUR] = buildBlurPanel();
+        panels[PANEL_CURVES] = buildCurvesPanel();
         for (View p : panels) {
             p.setVisibility(View.GONE);
             panelContent.addView(p, new FrameLayout.LayoutParams(
@@ -540,9 +542,11 @@ public class EditorActivity extends Activity {
         selectTab(tuneTab);
         for (int i = 0; i < panels.length; i++) {
             if (panels[i] != null) panels[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
-            panelTabs[i].setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+            panelTabs[i].setColorFilter(i == index ? Ui.ACCENT : Color.WHITE, PorterDuff.Mode.SRC_IN);
         }
         blurControl.setActive(index == PANEL_BLUR);
+        // As in the original, the curve is drawn over the photo itself.
+        if (curvesView != null) curvesView.setVisibility(index == PANEL_CURVES ? View.VISIBLE : View.GONE);
     }
 
     private View buildToolsPanel() {
@@ -570,6 +574,21 @@ public class EditorActivity extends Activity {
             list.addView(row, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        // the original ends the list with the two tint rows; its tint strength is fixed at half.
+        shadowTintRow = new TintToolRow(this, "Tint shadows", FilterParams.SHADOW_TINTS,
+                params.shadowsTintColor, color -> {
+                    params.shadowsTintColor = color;
+                    params.shadowsTintIntensity = 50;
+                    render();
+                });
+        list.addView(shadowTintRow);
+        highlightTintRow = new TintToolRow(this, "Tint highlights", FilterParams.HIGHLIGHT_TINTS,
+                params.highlightsTintColor, color -> {
+                    params.highlightsTintColor = color;
+                    params.highlightsTintIntensity = 50;
+                    render();
+                });
+        list.addView(highlightTintRow);
         return scroll;
     }
 
@@ -606,137 +625,83 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private View buildTintPanel() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(8), dp(16), dp(8));
-
-        box.addView(label("Shadows"));
-        shadowTintRow = new LinearLayout(this);
-        box.addView(shadowTintRow);
-        shadowIntensity = intensityBar(true);
-        box.addView(shadowIntensity);
-
-        box.addView(label("Highlights"));
-        highlightTintRow = new LinearLayout(this);
-        box.addView(highlightTintRow);
-        highlightIntensity = intensityBar(false);
-        box.addView(highlightIntensity);
-
-        refreshTintRows();
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(box);
-        return scroll;
-    }
-
-    private TextView label(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(0xCCFFFFFF);
-        tv.setPadding(0, dp(4), 0, dp(4));
-        return tv;
-    }
-
-    private ToolSlider intensityBar(boolean shadows) {
-        ToolSlider bar = new ToolSlider(this);
-        bar.setRange(0, 100, false);
-        bar.setValue(Math.round(shadows ? params.shadowsTintIntensity : params.highlightsTintIntensity));
-        bar.setListener((s, p, fromUser) -> {
-            if (!fromUser) return;
-            if (shadows) params.shadowsTintIntensity = p;
-            else params.highlightsTintIntensity = p;
-            render();
-        });
-        return bar;
-    }
-
-    private void refreshTintRows() {
-        fillTintRow(shadowTintRow, FilterParams.SHADOW_TINTS, params.shadowsTintColor, true);
-        fillTintRow(highlightTintRow, FilterParams.HIGHLIGHT_TINTS, params.highlightsTintColor, false);
-        shadowIntensity.setEnabled(params.shadowsTintColor != 0);
-        highlightIntensity.setEnabled(params.highlightsTintColor != 0);
-        shadowIntensity.setValue(Math.round(params.shadowsTintIntensity));
-        highlightIntensity.setValue(Math.round(params.highlightsTintIntensity));
-        shadowIntensity.setAlpha(params.shadowsTintColor != 0 ? 1f : 0.35f);
-        highlightIntensity.setAlpha(params.highlightsTintColor != 0 ? 1f : 0.35f);
-    }
-
-    private void fillTintRow(LinearLayout row, int[] colors, int selected, boolean shadows) {
-        row.removeAllViews();
-        for (int color : colors) {
-            View sw = new View(this);
-            boolean isSel = color == selected;
-            int fill = color == 0 ? 0x30FFFFFF : color;
-            sw.setBackground(Ui.circle(fill, isSel ? Color.WHITE : 0x40FFFFFF, dp(isSel ? 3 : 1)));
-            sw.setContentDescription(color == 0 ? "No tint" : "Tint color");
-            sw.setOnClickListener(v -> {
-                if (shadows) params.shadowsTintColor = color;
-                else params.highlightsTintColor = color;
-                refreshTintRows();
-                render();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(30), dp(30));
-            lp.rightMargin = dp(10);
-            row.addView(sw, lp);
-        }
-    }
-
     private View buildCurvesPanel() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
+        // The curve itself sits over the photo; the panel only picks the channel,
+        // with colored radio buttons.
+        if (curvesView != null) photoFrame.removeView(curvesView);
+        curvesView = new CurvesView(this);
+        curvesView.setVisibility(View.GONE);
+        curvesView.setListener(() -> {
+            unsaved = true;
+            refreshOriginalButton();
+            if (renderer != null) renderer.markToneDirty();
+        });
+        photoFrame.addView(curvesView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        FrameLayout box = new FrameLayout(this);
         LinearLayout channels = new LinearLayout(this);
-        channels.setGravity(Gravity.CENTER);
         String[] names = {"All", "Red", "Green", "Blue"};
         for (int i = 0; i < names.length; i++) {
             final int index = i;
-            TextView tv = Ui.textButton(this, names[i]);
-            tv.setOnClickListener(v -> selectCurve(index));
-            curveChannelButtons[i] = tv;
-            channels.addView(tv);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            RadioDot dot = new RadioDot(this, 20);
+            dot.setColor(CURVE_COLORS[i]);
+            item.addView(dot, new LinearLayout.LayoutParams(dp(30), dp(30)));
+            TextView tv = new TextView(this);
+            tv.setText(names[i]);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            tv.setTextColor(CURVE_COLORS[i]);
+            tv.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.topMargin = dp(8);
+            item.addView(tv, tlp);
+            item.setContentDescription(names[i] + " curve");
+            item.setOnClickListener(v -> selectCurve(index));
+            curveChannelButtons[i] = dot;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = i == 0 ? 0 : dp(30);
+            channels.addView(item, lp);
         }
-        TextView reset = Ui.textButton(this, "Reset");
-        reset.setOnClickListener(v -> {
-            params.curveLuminance.reset();
-            params.curveRed.reset();
-            params.curveGreen.reset();
-            params.curveBlue.reset();
-            curvesView.invalidate();
-            if (renderer != null) renderer.markToneDirty();
-            unsaved = true;
-        });
-        channels.addView(reset);
-        box.addView(channels, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
-
-        curvesView = new CurvesView(this);
-        curvesView.setListener(() -> {
-            unsaved = true;
-            if (renderer != null) renderer.markToneDirty();
-        });
-        box.addView(curvesView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        clp.topMargin = dp(24);
+        box.addView(channels, clp);
         selectCurve(0);
         return box;
     }
 
+    // channel colors: white, red, green, blue.
+    private static final int[] CURVE_COLORS = {Color.WHITE, 0xFFE64D4D, 0xFF5ABB5F, 0xFF3DADEE};
+
     private void selectCurve(int index) {
         CurveChannel[] curves = {params.curveLuminance, params.curveRed, params.curveGreen, params.curveBlue};
-        int[] colors = {Color.WHITE, 0xFFFF6B6B, 0xFF6BDB7B, 0xFF6BA8FF};
-        curvesView.setCurve(curves[index], colors[index]);
+        curvesView.setCurve(curves[index], CURVE_COLORS[index]);
         for (int i = 0; i < curveChannelButtons.length; i++) {
-            curveChannelButtons[i].setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+            curveChannelButtons[i].setChecked(i == index, curvesView.isAttachedToWindow());
         }
     }
 
     private View buildBlurPanel() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        // three blur choices, each an icon over its name.
+        FrameLayout box = new FrameLayout(this);
         LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER);
         String[] names = {"Off", "Radial", "Linear"};
+        int[] icons = {R.drawable.ic_blur_off, R.drawable.ic_blur_radial, R.drawable.ic_blur_linear};
         int[] types = {FilterParams.BLUR_OFF, FilterParams.BLUR_RADIAL, FilterParams.BLUR_LINEAR};
         for (int i = 0; i < names.length; i++) {
             final int type = types[i];
-            TextView tv = Ui.textButton(this, names[i]);
+            TextView tv = new TextView(this);
+            tv.setText(names[i]);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            tv.setGravity(Gravity.CENTER_HORIZONTAL);
+            tv.setCompoundDrawablePadding(dp(2));
+            tv.setCompoundDrawablesWithIntrinsicBounds(0, icons[i], 0, 0);
             tv.setOnClickListener(v -> {
                 params.blurType = type;
                 refreshBlurButtons();
@@ -744,20 +709,26 @@ public class EditorActivity extends Activity {
                 render();
             });
             blurButtons[i] = tv;
-            row.addView(tv);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(80), dp(60));
+            lp.leftMargin = i == 0 ? 0 : dp(20);
+            row.addView(tv, lp);
         }
-        box.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
-        TextView hint = label("Drag on the photo to move the sharp area. Pinch to resize; twist to turn the linear band.");
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(dp(24), dp(8), dp(24), 0);
-        box.addView(hint);
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        rlp.topMargin = dp(24);
+        box.addView(row, rlp);
         refreshBlurButtons();
         return box;
     }
 
     private void refreshBlurButtons() {
         for (int i = 0; i < blurButtons.length; i++) {
-            blurButtons[i].setTextColor(i == params.blurType ? Ui.ACCENT : Color.WHITE);
+            int color = i == params.blurType ? Ui.ACCENT : Color.WHITE;
+            blurButtons[i].setTextColor(color);
+            for (android.graphics.drawable.Drawable d : blurButtons[i].getCompoundDrawables()) {
+                if (d != null) d.mutate().setColorFilter(color, PorterDuff.Mode.SRC_IN);
+            }
         }
     }
 

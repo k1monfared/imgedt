@@ -7,10 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Done or Back saves the edit over the original photo, as an editor should. The original is kept in the app, so an edited photo opens with its edit still adjustable, and Original puts it back exactly as it was. Android 10 and later ask once per photo; other file types, or a refusal, save a copy instead
+- Edited photos show a pencil mark in the gallery
+- Select button in the gallery for picking several photos; a tap on a photo now opens it for editing
+
 ### Changed
+- The editor now follows layout and feel:
+  - Cancel and done icons at the ends of the bottom bar, with crop, adjust and draw between them
+  - Adjust, Blur and Curves icons in place of the text tabs
+  - sliders, which drag only from their knob
+  - The tint colors as the last two rows of the list, in colors at fixed strength
+  - The curve drawn over the photo, with colored channel buttons
+  - Blur choices with icons
+- The crop screen follows too: its straightening wheel (-45 to +45 degrees, with the angle shown), mirror and rotate beside the wheel and lit while in effect, and cancel and done icons
+- The draw screen follows the original's: undo and redo at the top left, Clear all at the top right, the size wedge on the left edge, and a color circle that shows the color in use
+- Sharing moved to an icon in the editor and to Select in the gallery
 - Shapes, text, stickers and lines stay editable after you leave the Draw screen: open Draw again to move, change, delete or undo them. Drawings become flat only after a crop or rotate.
 
 ### Fixed
+- The brush now shows which color is selected
 - An unsaved edit now survives Android closing the app in the background: the crop, drawings and sliders come back
 - Saved and shared photos keep the date they were taken and the camera name, so they sort in the right place in gallery apps. Location is not copied.
 

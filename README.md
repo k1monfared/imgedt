@@ -43,15 +43,15 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 | Grain | 3D Perlin noise with luma-dependent density |
 | Sharpen | Laplacian edge enhancement (separate pass) |
 
-- **Tint**: separate colors and strengths for shadows and highlights
-- **Curves**: five-point curves for all channels together and for red, green and blue
+- **Tint**: eight colors each for shadows and highlights, as the last two rows of the list
+- **Curves**: five-point curves for all channels together and for red, green and blue, drawn over the photo
 - **Blur**: radial or linear, placed by dragging, sized by pinching, linear band turned by twisting
+- The Adjust, Blur and Curves icons above the list switch between the three, as in the original; the sliders drag only from their knob, and a cut-off row, a fade and a scroll bar show that the list goes on
 
 ### Crop and Rotate
 
 - 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
-- Free rotation from -90 to +90 degrees with a rotation wheel, plus 90-degree turns
-- Horizontal mirror
+- straightening wheel, from -45 to +45 degrees, with mirror at its left and 90-degree turns at its right
 - Expand mode: allow black areas when rotating, or zoom to fill the frame
 - Pinch-to-zoom and pan
 - Full reset
@@ -64,19 +64,22 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 - Text with four styles (plain, outline, frame, soft frame), four fonts and three alignments
 - Emoji stickers
 - Shapes, text and stickers can be moved, resized, turned, mirrored and deleted until you press Done
-- 14-color palette plus a custom color picker, adjustable size
+- 14-color palette plus a custom color picker; the circle in the tool row and the brush icon show the color in use
+- Size set with wedge slider on the left edge, with a preview dot while you drag
 - Unlimited undo and redo, and everything drawn stays editable when you open Draw again (until a crop)
 - Drawings sit on their own layer above the photo, so adjustments never recolor them
 
 ### App
 
 - Gallery of your photos, newest first, with albums
-- Select several photos with numbered checks, in the order you tap them (long press or tap the circle)
+- Tap a photo to edit it; a pencil mark shows the photos you've edited
+- Select (or a long press) picks several photos, with numbered checks in the order you tap them
 - Share several photos at once, or open them all to review, edit each one, drop some, then share or save
 - Receives one or several photos shared from other apps (Share, Edit, Open with); one photo opens straight in the editor
 - "Browse" opens the system photo picker, which needs no permission
-- Saves to the gallery at full resolution (JPEG quality 95) with EXIF orientation applied, keeping the date taken and camera but not the location
-- Share the edited photo straight to another app
+- Done or Back saves the edit over the original photo (JPEG quality 95, PNG and WebP keep their type), keeping the date taken and camera but not the location. Other types, such as HEIC, are saved as a copy
+- The original is kept in the app, so opening an edited photo brings the edit back with every slider still adjustable, and Original puts the photo back exactly as it was. Android 10 and later ask once per photo before the app may change it
+- Share the edited photo straight to another app from the editor's share icon
 - An unsaved edit survives Android closing the app in the background
 - No network permission, no ads, no tracking
 - No runtime libraries: only the Android platform
@@ -94,7 +97,7 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 |---|---|---|
 | `READ_MEDIA_IMAGES` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 12 and earlier) | Only to show the gallery grid on the home screen | Asked once on first launch; the app works without it |
 | `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you allow only some photos instead of all of them | Same prompt as above |
-| `WRITE_EXTERNAL_STORAGE` (Android 9 and earlier) | Saving to Pictures/ImgEdt | Only when you save |
+| `WRITE_EXTERNAL_STORAGE` (Android 9 and earlier) | Saving an edit over the photo, or as a copy in Pictures/ImgEdt | Only when you save |
 
 If you say no, "Browse" opens the system photo picker and photos shared from other apps still open, because both come with their own one-time access.
 
@@ -234,12 +237,18 @@ imgedt/
 │       └── gallery/                    # MediaStore query, albums, selection order, thumbnails
 ├── editor/
 │   └── src/main/java/com/imgedt/editor/
-│       ├── EditorActivity.java         # Main editor: Tune, Tint, Curves, Blur, save, share
+│       ├── EditorActivity.java         # Main editor: Adjust, Blur, Curves, save over the original, share
+│       ├── PhotoHistory.java           # Keeps each edited photo's original and edit in app storage
+│       ├── PhotoWriter.java            # Writes over a photo, asking Android for consent when needed
+│       ├── ToolSlider.java             # slider
+│       ├── TuneToolRow.java            # One slider row in the Adjust list
+│       ├── TintToolRow.java            # Tint color row in the Adjust list
+│       ├── RadioDot.java               # round radio button
 │       ├── EditSession.java            # The photo and drawing layer shared by the screens
 │       ├── ImageUtils.java             # Decoding, EXIF orientation, saving
 │       ├── ShareProvider.java          # Shares the edited photo with other apps
 │       ├── ShareIntents.java           # Builds and reads share intents for one or several photos
-│       ├── CurvesView.java             # Curves editor
+│       ├── CurvesView.java             # Curves editor, drawn over the photo
 │       ├── BlurControlView.java        # Blur position, size and angle handles
 │       ├── Ui.java                     # Small helpers for code-built UI
 │       ├── filter/
@@ -252,11 +261,12 @@ imgedt/
 │       │   ├── CropActivity.java       # Crop screen with ratios and controls
 │       │   ├── CropView.java           # Image pan/zoom/rotate gestures, full-size crop
 │       │   ├── CropAreaView.java       # Crop overlay with draggable handles
-│       │   ├── CropRotationWheel.java  # Rotation control
+│       │   ├── CropRotationWheel.java  # straightening wheel
 │       │   └── CropState.java          # Transform state
 │       └── paint/
 │           ├── PaintActivity.java      # Draw screen with tools and options
 │           ├── PaintView.java          # Vector drawing, entities, undo and redo
+│           ├── SizeSlider.java         # Brush size wedge on the left edge
 │           ├── DrawOp.java             # Strokes, shapes, text and stickers
 │           ├── OverlayPainter.java     # Draws ops on a canvas
 │           ├── ColorPicker.java        # Palette and custom color dialog

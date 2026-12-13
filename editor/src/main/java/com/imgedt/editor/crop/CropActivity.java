@@ -30,7 +30,7 @@ public class CropActivity extends Activity {
     private CropView cropView;
     private CropAreaView areaView;
     private CropRotationWheel rotationWheel;
-    private ImageView expandBtn;
+    private ImageView expandBtn, mirrorBtn, rotateBtn;
     private LinearLayout aspectRow;
     private Bitmap displayBitmap;
     private EditSession session;
@@ -55,7 +55,7 @@ public class CropActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
-        int panelHeight = dp(164);
+        int panelHeight = dp(64 + 36 + 48);
 
         cropView = new CropView(this);
         FrameLayout.LayoutParams cropLp = new FrameLayout.LayoutParams(
@@ -84,6 +84,8 @@ public class CropActivity extends Activity {
         bottomLp.gravity = Gravity.BOTTOM;
         root.addView(bottomPanel, bottomLp);
 
+        // layout: mirror at the left of the wheel, rotate at the right.
+        FrameLayout wheelRow = new FrameLayout(this);
         rotationWheel = new CropRotationWheel(this);
         rotationWheel.setListener(new CropRotationWheel.Listener() {
             @Override
@@ -96,80 +98,94 @@ public class CropActivity extends Activity {
                 cropView.setFreeRotation(angle);
             }
         });
-        bottomPanel.addView(rotationWheel, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+        FrameLayout.LayoutParams wheelLp = new FrameLayout.LayoutParams(
+                Math.min(getResources().getDisplayMetrics().widthPixels, dp(400)),
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
+        wheelRow.addView(rotationWheel, wheelLp);
+
+        ImageView mirrorBtn = Ui.iconButton(this, R.drawable.ic_crop_mirror);
+        mirrorBtn.setContentDescription("Mirror");
+        mirrorBtn.setOnClickListener(v -> {
+            cropView.mirror();
+            refreshWheelButtons();
+        });
+        this.mirrorBtn = mirrorBtn;
+        wheelRow.addView(mirrorBtn, new FrameLayout.LayoutParams(dp(70), dp(64),
+                Gravity.LEFT | Gravity.CENTER_VERTICAL));
+
+        ImageView rotate90Btn = Ui.iconButton(this, R.drawable.ic_crop_rotate);
+        rotate90Btn.setContentDescription("Rotate 90 degrees");
+        rotate90Btn.setOnClickListener(v -> {
+            cropView.rotate90(-90);
+            rotationWheel.setAngle(0);
+            refreshWheelButtons();
+        });
+        this.rotateBtn = rotate90Btn;
+        wheelRow.addView(rotate90Btn, new FrameLayout.LayoutParams(dp(70), dp(64),
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+        bottomPanel.addView(wheelRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
         HorizontalScrollView aspectScroll = new HorizontalScrollView(this);
         aspectScroll.setHorizontalScrollBarEnabled(false);
         aspectRow = new LinearLayout(this);
         aspectRow.setOrientation(LinearLayout.HORIZONTAL);
         aspectRow.setGravity(Gravity.CENTER_VERTICAL);
-        aspectRow.setPadding(dp(8), dp(4), dp(8), dp(4));
+        aspectRow.setPadding(dp(8), 0, dp(8), 0);
         for (int i = 0; i < ASPECT_NAMES.length; i++) {
             final int index = i;
             TextView btn = new TextView(this);
             btn.setText(ASPECT_NAMES[i]);
             btn.setTextColor(i == 0 ? Ui.ACCENT : Color.WHITE);
             btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            btn.setPadding(dp(10), dp(6), dp(10), dp(6));
+            btn.setGravity(Gravity.CENTER);
+            btn.setPadding(dp(10), 0, dp(10), 0);
             btn.setOnClickListener(v -> selectAspect(index));
-            aspectRow.addView(btn);
+            aspectRow.addView(btn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        aspectScroll.addView(aspectRow);
+        aspectScroll.addView(aspectRow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bottomPanel.addView(aspectScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
 
+        // Bottom bar as in the editor: cancel at the left, done at the right.
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setGravity(Gravity.CENTER);
-        actionRow.setPadding(dp(8), dp(4), dp(8), dp(12));
+        actionRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView cancelBtn = Ui.textButton(this, "Cancel");
+        ImageView cancelBtn = Ui.iconButton(this, R.drawable.ic_close);
+        cancelBtn.setContentDescription("Cancel");
         cancelBtn.setOnClickListener(v -> {
             setResult(RESULT_CANCELED);
             finish();
         });
-        actionRow.addView(cancelBtn);
+        actionRow.addView(cancelBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
         Ui.addSpacer(actionRow);
 
-        ImageView rotate90Btn = roundedIcon(R.drawable.ic_crop_rotate);
-        rotate90Btn.setContentDescription("Rotate 90 degrees");
-        rotate90Btn.setOnClickListener(v -> {
-            cropView.rotate90(-90);
-            rotationWheel.setRotation(0);
-        });
-        actionRow.addView(rotate90Btn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        Ui.addSpacer(actionRow);
-
-        ImageView mirrorBtn = roundedIcon(R.drawable.ic_crop_mirror);
-        mirrorBtn.setContentDescription("Mirror");
-        mirrorBtn.setOnClickListener(v -> cropView.mirror());
-        actionRow.addView(mirrorBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        Ui.addSpacer(actionRow);
-
-        expandBtn = roundedIcon(R.drawable.ic_expand);
+        expandBtn = Ui.iconButton(this, R.drawable.ic_expand);
         expandBtn.setContentDescription("Allow empty areas");
         expandBtn.setOnClickListener(v -> {
             boolean allow = !cropView.getAllowBlackAreas();
             cropView.setAllowBlackAreas(allow);
             Ui.tint(expandBtn, allow);
         });
-        actionRow.addView(expandBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        Ui.addSpacer(actionRow);
+        actionRow.addView(expandBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
 
-        ImageView resetBtn = roundedIcon(R.drawable.ic_crop_reset);
+        ImageView resetBtn = Ui.iconButton(this, R.drawable.ic_crop_reset);
         resetBtn.setContentDescription("Reset");
         resetBtn.setOnClickListener(v -> resetAll());
-        actionRow.addView(resetBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        actionRow.addView(resetBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
         Ui.addSpacer(actionRow);
 
-        TextView doneBtn = Ui.textButton(this, "Done");
-        doneBtn.setTextColor(Ui.ACCENT);
+        ImageView doneBtn = Ui.iconButton(this, R.drawable.ic_done);
+        doneBtn.setContentDescription("Done");
+        doneBtn.setColorFilter(Ui.ACCENT, android.graphics.PorterDuff.Mode.SRC_IN);
         doneBtn.setOnClickListener(v -> applyCrop());
-        actionRow.addView(doneBtn);
+        actionRow.addView(doneBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
 
         bottomPanel.addView(actionRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
         setContentView(root);
         Ui.padForSystemBars(root);
@@ -200,7 +216,7 @@ public class CropActivity extends Activity {
     }
 
     private void resetAll() {
-        rotationWheel.setRotation(0);
+        rotationWheel.setAngle(0);
         cropView.setAllowBlackAreas(false);
         Ui.tint(expandBtn, false);
         CropState s = cropView.getState();
@@ -209,6 +225,14 @@ public class CropActivity extends Activity {
             s.mirrored = false;
         }
         selectAspect(0);
+        refreshWheelButtons();
+    }
+
+    /** As in the original, mirror and rotate turn blue while they are in effect. */
+    private void refreshWheelButtons() {
+        CropState s = cropView.getState();
+        Ui.tint(mirrorBtn, s != null && s.mirrored);
+        Ui.tint(rotateBtn, s != null && s.orientation % 360 != 0);
     }
 
     private void applyCrop() {
@@ -239,12 +263,6 @@ public class CropActivity extends Activity {
         } catch (OutOfMemoryError e) {
             Toast.makeText(this, "Not enough memory to crop this photo", Toast.LENGTH_SHORT).show();
         }
-    }
-
-    private ImageView roundedIcon(int res) {
-        ImageView iv = Ui.iconButton(this, res);
-        iv.setBackground(Ui.rounded(0x18FFFFFF, dp(6)));
-        return iv;
     }
 
     private int dp(float v) {
