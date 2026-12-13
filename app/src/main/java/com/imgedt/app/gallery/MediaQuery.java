@@ -68,6 +68,7 @@ public final class MediaQuery {
                 MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
                 MediaStore.Images.Media.DATE_TAKEN,
                 MediaStore.Images.Media.DATE_ADDED,
+                MediaStore.Images.Media.DATE_MODIFIED,
         };
         // DATE_TAKEN is missing for many downloads and screenshots; fall back to DATE_ADDED.
         String order = MediaStore.Images.Media.DATE_ADDED + " DESC";
@@ -78,11 +79,13 @@ public final class MediaQuery {
             int nameCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME);
             int takenCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN);
             int addedCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED);
+            int modifiedCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED);
             while (c.moveToNext()) {
                 long added = c.getLong(addedCol) * 1000L;
                 long taken = c.isNull(takenCol) ? 0 : c.getLong(takenCol);
                 out.add(new PhotoItem(c.getLong(idCol), c.getLong(bucketCol),
-                        c.getString(nameCol), Math.max(added, taken)));
+                        c.getString(nameCol), Math.max(added, taken),
+                        c.isNull(modifiedCol) ? 0 : c.getLong(modifiedCol)));
             }
         } catch (RuntimeException e) {
             out.clear();

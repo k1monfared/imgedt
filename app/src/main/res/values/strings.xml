@@ -13,6 +13,10 @@
     <string name="settings_failed">Couldn\'t open settings</string>
     <string name="choose_photos">Choose photos</string>
     <string name="clear">Clear</string>
+    <string name="select">Select</string>
+    <string name="cancel">Cancel</string>
+    <string name="select_hint">Tap photos to pick them</string>
+    <string name="edited_photo">Edited photo</string>
     <string name="edit">Edit</string>
     <string name="share">Share</string>
     <string name="share_count">Share %1$d</string>
