@@ -23,7 +23,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,11 +33,16 @@ import com.imgedt.editor.filter.FilterParams;
 import com.imgedt.editor.filter.FilterRenderer;
 import com.imgedt.editor.paint.PaintActivity;
 
+import java.io.File;
 import java.io.IOException;
 
 /**
  * The editor's main screen: a live preview of the photo with Crop, Draw and Tune
- * (adjustments, tint, curves, blur), plus Save and Share.
+ * (adjustments, tint, curves, blur).
+ *
+ * Done (or Back) saves the edit over the photo it came from, keeping the original and
+ * the edit in {@link PhotoHistory}, so the photo opens again with its edit still
+ * adjustable and Original can bring the photo back as it was. Share is a side action.
  */
 public class EditorActivity extends Activity {
 
@@ -50,14 +54,15 @@ public class EditorActivity extends Activity {
      */
     public static final String EXTRA_RETURN_RESULT = "return_result";
 
-    private static final int EXPORT_SAVE = 0;
     private static final int EXPORT_SHARE = 1;
     private static final int EXPORT_RETURN = 2;
     private static final int REQUEST_CROP = 100;
     private static final int REQUEST_PAINT = 101;
     private static final int REQUEST_WRITE_PERMISSION = 102;
+    private static final int REQUEST_WRITE_ACCESS = 103;
 
-    private static final int PANEL_HEIGHT_DP = 260;
+    /** Panel tabs, then about three and a half slider rows (the cut row shows there's more), then the bottom bar. */
+    private static final int PANEL_HEIGHT_DP = 40 + 150 + 48;
     /** Longest side of the previews handed to the crop and draw screens. */
     private static final int SCREEN_PREVIEW_SIDE = 2048;
 
@@ -93,12 +98,24 @@ public class EditorActivity extends Activity {
     private final TextView[] curveChannelButtons = new TextView[4];
     private final TextView[] blurButtons = new TextView[3];
     private LinearLayout shadowTintRow, highlightTintRow;
-    private SeekBar shadowIntensity, highlightIntensity;
+    private ToolSlider shadowIntensity, highlightIntensity;
 
     private boolean unsaved;
     private boolean returnResult;
     private boolean busy;
-    private boolean pendingSave;
+    /** Runs again once Android 9 or older grants the storage permission. */
+    private Runnable pendingPermission;
+    /** The photo being edited, as it was opened. */
+    private Uri photoUri;
+    /** Where the photo's pixels come from: the kept original once the photo was edited before. */
+    private Uri sourceUri;
+    /** True when the photo was saved over before and its original is kept. */
+    private boolean hasHistory;
+    /** A write over the photo that waits for the person's agreement in a system dialog. */
+    private File pendingWrite;
+    private boolean pendingWriteIsRevert;
+    private boolean pendingFirstSave;
+    private TextView originalButton;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable compareOn = () -> {
         if (renderer != null) renderer.setCompareMode(true);
@@ -109,6 +126,8 @@ public class EditorActivity extends Activity {
         super.onCreate(savedInstanceState);
         Ui.setupFullscreen(this);
         returnResult = getIntent() != null && getIntent().getBooleanExtra(EXTRA_RETURN_RESULT, false);
+        photoUri = getIntent() != null ? getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
+        sourceUri = photoUri;
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -148,7 +167,7 @@ public class EditorActivity extends Activity {
         bottom.addView(panelContent, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         bottom.addView(buildTabBar(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
         busyShield = new View(this);
         busyShield.setBackgroundColor(0x66000000);
@@ -248,18 +267,20 @@ public class EditorActivity extends Activity {
         final int[] ints = state.getIntArray(STATE_INTS);
         final boolean wasUnsaved = state.getBoolean(STATE_UNSAVED);
         setBusy(true);
+        final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             Bitmap base = null;
             Bitmap overlay = null;
             boolean baseEdited = false;
+            Source src = findSource(app, uri, false);
             try {
                 if (SessionStore.has(this, token)) {
                     base = SessionStore.readBase(this);
                     baseEdited = base != null;
                     overlay = SessionStore.readOverlay(this);
                 }
-                if (base == null && uri != null) {
-                    base = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), uri);
+                if (base == null && src.uri != null) {
+                    base = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), src.uri);
                 }
                 if (overlay != null && base != null && (overlay.getWidth() != base.getWidth()
                         || overlay.getHeight() != base.getHeight())) {
@@ -279,6 +300,8 @@ public class EditorActivity extends Activity {
                     finish();
                     return;
                 }
+                sourceUri = src.uri;
+                hasHistory = src.history;
                 session = EditSession.start(b);
                 session.overlay = o;
                 session.drawingBase = o; // drawings come back flat after Android closes the app
@@ -305,11 +328,19 @@ public class EditorActivity extends Activity {
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             SessionStore.clear(app);
+            Source src = findSource(app, uri, true);
+            PhotoHistory.State state = src.state;
             Bitmap bitmap;
             try {
-                bitmap = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), uri);
+                bitmap = state != null && state.base != null ? state.base
+                        : ImageUtils.decodeBitmapWithOrientation(getContentResolver(), src.uri);
             } catch (OutOfMemoryError e) {
                 bitmap = null;
+            }
+            if (state != null && state.overlay != null && bitmap != null
+                    && (state.overlay.getWidth() != bitmap.getWidth()
+                    || state.overlay.getHeight() != bitmap.getHeight())) {
+                state.overlay = null; // never draw a layer that doesn't line up
             }
             final Bitmap result = bitmap;
             main.post(() -> {
@@ -320,10 +351,44 @@ public class EditorActivity extends Activity {
                     finish();
                     return;
                 }
+                sourceUri = src.uri;
+                hasHistory = src.history;
                 session = EditSession.start(result);
+                if (state != null) {
+                    // Saved before: the edit comes back on top of the original, still adjustable.
+                    session.baseEdited = state.base != null;
+                    session.overlay = state.overlay;
+                    session.drawingBase = state.overlay;
+                    if (state.floats != null && state.ints != null) {
+                        session.params.restoreState(state.floats, state.ints);
+                    }
+                }
                 onSessionReady(false);
             });
         }, "ImgEdtDecode").start();
+    }
+
+    /** Where to read a photo from, and its kept edit when it was saved over before. */
+    static final class Source {
+        Uri uri;
+        boolean history;
+        PhotoHistory.State state;
+    }
+
+    private Source findSource(android.content.Context app, Uri uri, boolean withState) {
+        Source src = new Source();
+        src.uri = uri;
+        if (returnResult || uri == null || !PhotoHistory.has(app, uri)) return src;
+        long[] now = PhotoHistory.fingerprint(app.getContentResolver(), uri);
+        if (PhotoHistory.matches(app, uri, now)) {
+            src.uri = PhotoHistory.originalUri(app, uri);
+            src.history = true;
+            if (withState) src.state = PhotoHistory.readState(app, uri);
+        } else if (now != null) {
+            // Another app changed the photo since: the kept edit no longer describes it.
+            PhotoHistory.forget(app, uri);
+        }
+        return src;
     }
 
     private void onSessionReady(boolean wasUnsaved) {
@@ -336,6 +401,7 @@ public class EditorActivity extends Activity {
         selectTab(tuneTab);
         layoutPreview();
         startRenderer();
+        refreshOriginalButton();
     }
 
     private void startRenderer() {
@@ -372,61 +438,66 @@ public class EditorActivity extends Activity {
 
     // ---------------------------------------------------------- top bar
 
+    /** Original at the top left; Share, a side action, at the top right. */
     private View buildTopBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Ui.PANEL);
         bar.setPadding(dp(4), 0, dp(4), 0);
 
-        TextView cancel = Ui.textButton(this, "Cancel");
-        cancel.setOnClickListener(v -> confirmExit());
-        bar.addView(cancel);
+        originalButton = Ui.textButton(this, "Original");
+        originalButton.setContentDescription("Go back to the original photo");
+        originalButton.setOnClickListener(v -> confirmRevert());
+        bar.addView(originalButton);
         Ui.addSpacer(bar);
 
-        TextView revert = Ui.textButton(this, "Revert");
-        revert.setOnClickListener(v -> confirmRevert());
-        bar.addView(revert);
-
-        if (returnResult) {
-            TextView done = Ui.textButton(this, "Done");
-            done.setTextColor(Ui.ACCENT);
-            done.setOnClickListener(v -> done());
-            bar.addView(done);
-            return bar;
+        if (!returnResult) {
+            ImageView share = Ui.iconButton(this, R.drawable.ic_share);
+            share.setContentDescription("Share");
+            share.setOnClickListener(v -> share());
+            bar.addView(share, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
-
-        TextView share = Ui.textButton(this, "Share");
-        share.setOnClickListener(v -> share());
-        bar.addView(share);
-
-        TextView save = Ui.textButton(this, "Save");
-        save.setTextColor(Ui.ACCENT);
-        save.setOnClickListener(v -> save());
-        bar.addView(save);
         return bar;
+    }
+
+    /** Dims Original when there is nothing to go back from. */
+    private void refreshOriginalButton() {
+        if (originalButton == null) return;
+        boolean any = hasHistory || unsaved;
+        originalButton.setAlpha(any ? 1f : 0.4f);
     }
 
     // -------------------------------------------------------- tab bar
 
+    /** Cancel at the bottom left, Done at the bottom right, the tools between: layout. */
     private View buildTabBar() {
         LinearLayout tabBar = new LinearLayout(this);
-        tabBar.setGravity(Gravity.CENTER);
-        tabBar.setBackgroundColor(0x20FFFFFF);
+        tabBar.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView cancel = Ui.iconButton(this, R.drawable.ic_close);
+        cancel.setContentDescription("Cancel");
+        cancel.setOnClickListener(v -> confirmExit());
+        tabBar.addView(cancel, new LinearLayout.LayoutParams(dp(56), dp(48)));
 
         cropTab = Ui.iconButton(this, R.drawable.ic_tab_crop);
         cropTab.setContentDescription("Crop and rotate");
         cropTab.setOnClickListener(v -> openScreen(REQUEST_CROP));
-        tabBar.addView(cropTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        tabBar.addView(cropTab, new LinearLayout.LayoutParams(0, dp(48), 1));
 
         tuneTab = Ui.iconButton(this, R.drawable.ic_tab_tune);
         tuneTab.setContentDescription("Adjust");
         tuneTab.setOnClickListener(v -> selectTab(tuneTab));
-        tabBar.addView(tuneTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        tabBar.addView(tuneTab, new LinearLayout.LayoutParams(0, dp(48), 1));
 
         drawTab = Ui.iconButton(this, R.drawable.ic_tab_draw);
         drawTab.setContentDescription("Draw, text and stickers");
         drawTab.setOnClickListener(v -> openScreen(REQUEST_PAINT));
-        tabBar.addView(drawTab, new LinearLayout.LayoutParams(0, dp(52), 1));
+        tabBar.addView(drawTab, new LinearLayout.LayoutParams(0, dp(48), 1));
+
+        ImageView done = Ui.iconButton(this, R.drawable.ic_done);
+        done.setContentDescription(returnResult ? "Done" : "Save");
+        done.setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
+        done.setOnClickListener(v -> finishEditing());
+        tabBar.addView(done, new LinearLayout.LayoutParams(dp(56), dp(48)));
         return tabBar;
     }
 
@@ -476,10 +547,15 @@ public class EditorActivity extends Activity {
 
     private View buildToolsPanel() {
         ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
+        // The panel shows three and a half rows, so the cut row, the fade and the
+        // scroll bar all say the list goes on.
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setScrollbarFadingEnabled(false);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(28));
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(0, dp(4), 0, dp(4));
+        list.setPadding(0, 0, 0, dp(4));
         scroll.addView(list);
 
         toolRows = new TuneToolRow[TOOL_NAMES.length];
@@ -561,26 +637,15 @@ public class EditorActivity extends Activity {
         return tv;
     }
 
-    private SeekBar intensityBar(boolean shadows) {
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(100);
-        bar.setProgress(Math.round(shadows ? params.shadowsTintIntensity : params.highlightsTintIntensity));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                if (!fromUser) return;
-                if (shadows) params.shadowsTintIntensity = p;
-                else params.highlightsTintIntensity = p;
-                render();
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar s) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar s) {
-            }
+    private ToolSlider intensityBar(boolean shadows) {
+        ToolSlider bar = new ToolSlider(this);
+        bar.setRange(0, 100, false);
+        bar.setValue(Math.round(shadows ? params.shadowsTintIntensity : params.highlightsTintIntensity));
+        bar.setListener((s, p, fromUser) -> {
+            if (!fromUser) return;
+            if (shadows) params.shadowsTintIntensity = p;
+            else params.highlightsTintIntensity = p;
+            render();
         });
         return bar;
     }
@@ -590,8 +655,10 @@ public class EditorActivity extends Activity {
         fillTintRow(highlightTintRow, FilterParams.HIGHLIGHT_TINTS, params.highlightsTintColor, false);
         shadowIntensity.setEnabled(params.shadowsTintColor != 0);
         highlightIntensity.setEnabled(params.highlightsTintColor != 0);
-        shadowIntensity.setProgress(Math.round(params.shadowsTintIntensity));
-        highlightIntensity.setProgress(Math.round(params.highlightsTintIntensity));
+        shadowIntensity.setValue(Math.round(params.shadowsTintIntensity));
+        highlightIntensity.setValue(Math.round(params.highlightsTintIntensity));
+        shadowIntensity.setAlpha(params.shadowsTintColor != 0 ? 1f : 0.35f);
+        highlightIntensity.setAlpha(params.highlightsTintColor != 0 ? 1f : 0.35f);
     }
 
     private void fillTintRow(LinearLayout row, int[] colors, int selected, boolean shadows) {
@@ -696,6 +763,7 @@ public class EditorActivity extends Activity {
 
     private void render() {
         unsaved = true;
+        refreshOriginalButton();
         if (renderer != null) renderer.requestRender();
     }
 
@@ -744,10 +812,19 @@ public class EditorActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_WRITE_ACCESS) {
+            File file = pendingWrite;
+            pendingWrite = null;
+            if (file == null || session == null) return;
+            if (resultCode == RESULT_OK) writeOver(file, pendingWriteIsRevert, pendingFirstSave);
+            else onWriteRefused(file, pendingWriteIsRevert, pendingFirstSave);
+            return;
+        }
         if (session == null) return;
         session.clearPreviews();
         if (resultCode == RESULT_OK) {
             unsaved = true;
+            refreshOriginalButton();
             if (renderer != null) {
                 renderer.setSourceBitmap(session.base);
                 renderer.setOverlayBitmap(session.overlay);
@@ -759,25 +836,237 @@ public class EditorActivity extends Activity {
 
     // ---------------------------------------------------- save / share
 
-    private void save() {
-        if (busy || renderer == null) return;
-        if (ImageUtils.needsLegacyWritePermission()
-                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            pendingSave = true;
-            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_WRITE_PERMISSION);
+    /** Done and Back: hand the photo back, or save it over the original. */
+    private void finishEditing() {
+        if (busy || renderer == null || session == null) return;
+        if (returnResult) {
+            done();
             return;
         }
-        export(EXPORT_SAVE);
+        if (!unsaved) {
+            finish();
+            return;
+        }
+        if (!session.baseEdited && session.overlay == null && !params.hasAnyAdjustment()) {
+            // Every edit was taken back: the photo goes back to how it was.
+            if (hasHistory) revertToOriginal(true);
+            else finish();
+            return;
+        }
+        saveOverOriginal();
+    }
+
+    /**
+     * Saves the edit over the photo it came from. The original is kept first, so the
+     * photo can always go back. Photos that can't be changed get an edited copy.
+     */
+    private void saveOverOriginal() {
+        if (needsPermissionFirst(this::saveOverOriginal)) return;
+        setBusy(true);
+        FilterRenderer r = renderer;
+        final android.content.Context app = getApplicationContext();
+        final Uri target = photoUri;
+        final Uri source = sourceUri;
+        new Thread(() -> {
+            Bitmap result = null;
+            File encoded = null;
+            String error = null;
+            boolean copy = false;
+            boolean firstSave = false;
+            try {
+                result = r.renderToBitmap(0, true);
+                if (result == null) throw new IOException("Couldn't render the photo");
+                java.util.Map<String, String> exif = ImageUtils.readKeptExif(getContentResolver(), source);
+                Bitmap.CompressFormat format = PhotoWriter.formatFor(getContentResolver().getType(target));
+                if (format == null) {
+                    // A type that can't be written back, such as HEIF: keep an edited copy.
+                    ImageUtils.saveToGallery(app, result, exif);
+                    copy = true;
+                } else {
+                    encoded = PhotoWriter.encode(app, result, format, exif);
+                    firstSave = PhotoHistory.keepOriginal(app, target);
+                }
+            } catch (Exception e) {
+                error = "Couldn't save the photo";
+            } catch (OutOfMemoryError e) {
+                error = "Not enough memory for this photo";
+            } finally {
+                if (result != null) result.recycle();
+            }
+            final String err = error;
+            final boolean savedCopy = copy;
+            final File file = encoded;
+            final boolean first = firstSave;
+            main.post(() -> {
+                if (isFinishing()) return;
+                if (err != null || file == null) {
+                    setBusy(false);
+                    if (err != null) {
+                        if (file != null) //noinspection ResultOfMethodCallIgnored
+                            file.delete();
+                        Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
+                    } else if (savedCopy) {
+                        unsaved = false;
+                        Toast.makeText(this, "This kind of photo can't be replaced, so the edit was saved as a copy in Pictures/"
+                                + ImageUtils.SAVE_FOLDER, Toast.LENGTH_LONG).show();
+                        finish();
+                    }
+                    return;
+                }
+                writeOver(file, false, first);
+            });
+        }, "ImgEdtSave").start();
+    }
+
+    /**
+     * Writes {@code file} over the photo. On success a save records the edit in the
+     * history and closes; a revert drops the history and reloads the original.
+     */
+    private void writeOver(File file, boolean revert, boolean firstSave) {
+        setBusy(true);
+        final android.content.Context app = getApplicationContext();
+        final Uri target = photoUri;
+        final FilterParams p = session.params;
+        final Bitmap croppedBase = session.baseEdited ? session.base : null;
+        final Bitmap overlay = session.overlay;
+        new Thread(() -> {
+            PhotoWriter.Result res = PhotoWriter.writeOver(app, file, target);
+            if (res.written) {
+                try {
+                    if (revert) {
+                        PhotoHistory.forget(app, target);
+                    } else {
+                        PhotoHistory.writeState(app, target, p, croppedBase, overlay);
+                        long[] fp = PhotoHistory.fingerprint(file);
+                        if (fp != null) PhotoHistory.recordWritten(app, target, fp);
+                    }
+                } catch (IOException | RuntimeException ignored) {
+                    // The photo is saved; only reopening it with its edit is lost.
+                }
+                if (!revert) //noinspection ResultOfMethodCallIgnored
+                    file.delete();
+            }
+            main.post(() -> {
+                if (isFinishing()) return;
+                setBusy(false);
+                if (res.written) {
+                    onWritten(revert);
+                } else if (res.consent != null) {
+                    pendingWrite = file;
+                    pendingWriteIsRevert = revert;
+                    pendingFirstSave = firstSave;
+                    try {
+                        startIntentSenderForResult(res.consent, REQUEST_WRITE_ACCESS, null, 0, 0, 0);
+                    } catch (android.content.IntentSender.SendIntentException e) {
+                        onWriteRefused(file, revert, firstSave);
+                    }
+                } else if (res.needsPermission) {
+                    pendingPermission = () -> writeOver(file, revert, firstSave);
+                    requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                            REQUEST_WRITE_PERMISSION);
+                } else {
+                    onWriteRefused(file, revert, firstSave);
+                }
+            });
+        }, "ImgEdtWrite").start();
+    }
+
+    private void onWritten(boolean revert) {
+        if (revert && !closeAfterRevert) {
+            hasHistory = false;
+            unsaved = false;
+            session.end();
+            if (renderer != null) renderer.release();
+            renderer = null;
+            loadImage();
+            return;
+        }
+        unsaved = false;
+        finish();
+    }
+
+    /** Set when a revert is the last step before closing (every edit was taken back). */
+    private boolean closeAfterRevert;
+
+    /** Android or the person said no to changing the photo. */
+    private void onWriteRefused(File file, boolean revert, boolean firstSave) {
+        if (revert) {
+            Toast.makeText(this, "ImgEdt wasn't allowed to change this photo", Toast.LENGTH_SHORT).show();
+            closeAfterRevert = false;
+            return;
+        }
+        final android.content.Context app = getApplicationContext();
+        if (firstSave) PhotoHistory.forget(app, photoUri); // the photo is untouched
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("ImgEdt can't change this photo. Save the edit as a copy in Pictures/"
+                        + ImageUtils.SAVE_FOLDER + " instead?")
+                .setPositiveButton("Save a copy", (d, w) -> saveCopy(file))
+                .setNegativeButton("Keep editing", (d, w) -> //noinspection ResultOfMethodCallIgnored
+                        file.delete())
+                .setCancelable(false)
+                .show();
+    }
+
+    private void saveCopy(File file) {
+        setBusy(true);
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            boolean ok;
+            try {
+                ImageUtils.copyToGallery(app, Uri.fromFile(file));
+                ok = true;
+            } catch (IOException | RuntimeException e) {
+                ok = false;
+            }
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+            final boolean saved = ok;
+            main.post(() -> {
+                setBusy(false);
+                if (isFinishing()) return;
+                if (!saved) {
+                    Toast.makeText(this, "Couldn't save the photo", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                unsaved = false;
+                Toast.makeText(this, "Saved a copy in Pictures/" + ImageUtils.SAVE_FOLDER, Toast.LENGTH_SHORT).show();
+                finish();
+            });
+        }, "ImgEdtCopy").start();
+    }
+
+    /** Puts the kept original back over the photo, and drops the history. */
+    private void revertToOriginal(boolean thenClose) {
+        File original = PhotoHistory.originalFile(getApplicationContext(), photoUri);
+        if (!original.isFile()) {
+            hasHistory = false;
+            return;
+        }
+        if (needsPermissionFirst(() -> revertToOriginal(thenClose))) return;
+        closeAfterRevert = thenClose;
+        writeOver(original, true, false);
+    }
+
+    /** Android 9 and older ask for the storage permission before a photo can change. */
+    private boolean needsPermissionFirst(Runnable then) {
+        if (ImageUtils.needsLegacyWritePermission() && PhotoWriter.isMediaStore(photoUri)
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingPermission = then;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_WRITE_PERMISSION);
+            return true;
+        }
+        return false;
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         if (requestCode == REQUEST_WRITE_PERMISSION) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            if (granted && pendingSave) export(EXPORT_SAVE);
+            Runnable then = pendingPermission;
+            pendingPermission = null;
+            if (granted && then != null) then.run();
             else if (!granted) Toast.makeText(this, "Saving needs access to your photos", Toast.LENGTH_SHORT).show();
-            pendingSave = false;
         }
     }
 
@@ -798,28 +1087,24 @@ public class EditorActivity extends Activity {
     }
 
     private void export(int mode) {
-        final boolean forShare = mode != EXPORT_SAVE;
         setBusy(true);
         FilterRenderer r = renderer;
+        final Uri source = sourceUri;
         new Thread(() -> {
             String error = null;
             Uri uri = null;
             Bitmap result = null;
             try {
                 result = r.renderToBitmap(0, true);
-                Uri source = getIntent() != null
-                        ? (Uri) getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
                 java.util.Map<String, String> exif =
                         ImageUtils.readKeptExif(getContentResolver(), source);
                 if (result == null) {
                     error = "Couldn't render the photo";
-                } else if (forShare) {
-                    uri = ImageUtils.writeShareFile(this, result, exif);
                 } else {
-                    uri = ImageUtils.saveToGallery(this, result, exif);
+                    uri = ImageUtils.writeShareFile(this, result, exif);
                 }
             } catch (Exception e) {
-                error = forShare ? "Couldn't prepare the photo to share" : "Couldn't save the photo";
+                error = "Couldn't prepare the photo to share";
             } catch (OutOfMemoryError e) {
                 error = "Not enough memory for this photo";
             } finally {
@@ -834,20 +1119,18 @@ public class EditorActivity extends Activity {
                     Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
                     return;
                 }
-                unsaved = false;
                 if (mode == EXPORT_RETURN) {
+                    unsaved = false;
                     Intent back = new Intent();
                     back.setData(out);
                     back.putExtra(EXTRA_IMAGE_URI, (Uri) getIntent().getParcelableExtra(EXTRA_IMAGE_URI));
                     back.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     setResult(RESULT_OK, back);
                     finish();
-                } else if (mode == EXPORT_SHARE) {
+                } else {
                     Intent send = ShareIntents.build(getContentResolver(),
                             java.util.Collections.singletonList(out));
                     startActivity(Intent.createChooser(send, "Share photo"));
-                } else {
-                    Toast.makeText(this, "Saved to Pictures/" + ImageUtils.SAVE_FOLDER, Toast.LENGTH_SHORT).show();
                 }
             });
         }, "ImgEdtExport").start();
@@ -863,23 +1146,37 @@ public class EditorActivity extends Activity {
 
     private void confirmRevert() {
         if (session == null || busy) return;
+        if (hasHistory) {
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setMessage("Go back to the original photo? The edited version is replaced by the photo as it was before you edited it.")
+                    .setPositiveButton("Original", (d, w) -> revertToOriginal(false))
+                    .setNegativeButton("Keep edit", null)
+                    .show();
+            return;
+        }
+        if (!unsaved) return;
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setMessage("Undo all edits and go back to the original photo?")
-                .setPositiveButton("Revert", (d, w) -> {
+                .setPositiveButton("Undo all", (d, w) -> {
                     session.end();
                     if (renderer != null) renderer.release();
                     renderer = null;
+                    unsaved = false;
                     loadImage(); // starts a new renderer once the photo is loaded
                 })
                 .setNegativeButton("Keep", null)
                 .show();
     }
 
+    /** Back saves, like Done: editing is the point, and the original is kept. */
     @Override
     public void onBackPressed() {
-        confirmExit();
+        if (busy) return;
+        if (returnResult) confirmExit();
+        else finishEditing();
     }
 
+    /** Cancel: leave without saving, after asking if there are edits. */
     private void confirmExit() {
         if (!unsaved) {
             finish();

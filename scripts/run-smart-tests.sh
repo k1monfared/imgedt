@@ -98,6 +98,10 @@ add_all_tests() {
     add_instrumented_test "${PKG}.EditRestoreTest"
     add_jvm_test "${PKG}.filter.FilterParamsStateTest"
     add_jvm_test "${PKG}.EditSessionTest"
+    add_jvm_test "${PKG}.paint.BrushSizeTest"
+    add_jvm_test "${PKG}.PhotoWriterFormatTest"
+    add_instrumented_test "${PKG}.PhotoHistoryTest"
+    add_instrumented_test "${PKG}.EditorSaveTest"
 }
 
 map_source_to_tests() {
@@ -198,6 +202,25 @@ map_source_to_tests() {
         ExifKeepTest.java)
             add_instrumented_test "${PKG}.ExifKeepTest"
             ;;
+        PaintActivity.java|SizeSlider.java|BrushSizeTest.java)
+            add_jvm_test "${PKG}.paint.BrushSizeTest"
+            ;;
+        PhotoWriter.java)
+            add_jvm_test "${PKG}.PhotoWriterFormatTest"
+            add_instrumented_test "${PKG}.PhotoHistoryTest"
+            add_instrumented_test "${PKG}.EditorSaveTest"
+            ;;
+        PhotoWriterFormatTest.java)
+            add_jvm_test "${PKG}.PhotoWriterFormatTest"
+            ;;
+        PhotoHistory.java|PhotoHistoryTest.java)
+            add_instrumented_test "${PKG}.PhotoHistoryTest"
+            add_instrumented_test "${PKG}.EditorSaveTest"
+            ;;
+        EditorActivity.java|EditorSaveTest.java)
+            add_instrumented_test "${PKG}.EditorSaveTest"
+            add_instrumented_test "${PKG}.EditRestoreTest"
+            ;;
         PerformanceTest.java)
             add_instrumented_test "${PKG}.PerformanceTest"
             ;;
@@ -213,7 +236,7 @@ map_source_to_tests() {
             ;;
 
         # Files with no tests yet
-        EditorActivity.java|CropActivity.java|PaintActivity.java|\
+        CropActivity.java|ToolSlider.java|\
         CropRotationWheel.java|TuneToolRow.java|ShareProvider.java|\
         Ui.java|CurvesView.java|BlurControlView.java|ColorPicker.java|StickerPicker.java|\
         MainActivity.java|SelectionActivity.java|MediaQuery.java|ThumbnailLoader.java|PhotoCell.java)
