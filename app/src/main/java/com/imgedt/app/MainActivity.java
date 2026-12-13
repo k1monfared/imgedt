@@ -31,6 +31,7 @@ import com.imgedt.app.gallery.PhotoItem;
 import com.imgedt.app.gallery.SelectionModel;
 import com.imgedt.app.gallery.ThumbnailLoader;
 import com.imgedt.editor.EditorActivity;
+import com.imgedt.editor.PhotoHistory;
 import com.imgedt.editor.ImageUtils;
 import com.imgedt.editor.ShareIntents;
 import com.imgedt.editor.Ui;
@@ -40,6 +41,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Start screen: a grid of the device's photos, newest first, with albums and
@@ -77,6 +79,12 @@ public class MainActivity extends Activity {
     private LinearLayout selectionBar;
     private TextView selectionCount;
     private TextView shareButton;
+    private TextView selectButton;
+    /** Picking photos to share or edit together. Off, a tap opens the photo in the editor. */
+    private boolean selecting;
+    /** Photos edited in the app, by {@link PhotoHistory#keyFor}. */
+    private Set<String> edited = Collections.emptySet();
+    private static final String STATE_SELECTING = "selecting";
 
     private ContentObserver observer;
     private boolean mediaChanged = true;
@@ -92,6 +100,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             ArrayList<String> saved = savedInstanceState.getStringArrayList(STATE_SELECTION);
             selection.setAll(saved);
+            selecting = savedInstanceState.getBoolean(STATE_SELECTING) || !selection.isEmpty();
             albumId = savedInstanceState.getLong(STATE_ALBUM, Album.ALL);
         }
 
@@ -120,7 +129,16 @@ public class MainActivity extends Activity {
         if (access != lastAccess) mediaChanged = true;
         lastAccess = access;
         updateAccessViews(access);
-        if (access != MediaQuery.Access.NONE && mediaChanged) reload();
+        if (access != MediaQuery.Access.NONE && mediaChanged) {
+            reload();
+        } else if (adapter != null) {
+            // A photo may have been edited or put back since: refresh the pencil marks.
+            Set<String> now = PhotoHistory.keys(getApplicationContext());
+            if (!now.equals(edited)) {
+                edited = now;
+                adapter.notifyDataSetChanged();
+            }
+        }
     }
 
     @Override
@@ -128,6 +146,7 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putStringArrayList(STATE_SELECTION, new ArrayList<>(selection.keys()));
         out.putLong(STATE_ALBUM, albumId);
+        out.putBoolean(STATE_SELECTING, selecting);
     }
 
     @Override
@@ -140,9 +159,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (!selection.isEmpty()) {
-            selection.clear();
-            onSelectionChanged();
+        if (selecting) {
+            stopSelecting();
             return;
         }
         super.onBackPressed();
@@ -169,6 +187,12 @@ public class MainActivity extends Activity {
         albumButton.setOnClickListener(this::showAlbums);
         top.addView(albumButton);
         Ui.addSpacer(top);
+        selectButton = Ui.textButton(this, getString(R.string.select));
+        selectButton.setOnClickListener(v -> {
+            if (selecting) stopSelecting();
+            else startSelecting();
+        });
+        top.addView(selectButton);
         TextView browse = Ui.textButton(this, getString(R.string.browse));
         browse.setContentDescription(getString(R.string.browse_description));
         browse.setOnClickListener(v -> openSystemPicker());
@@ -207,6 +231,7 @@ public class MainActivity extends Activity {
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((parent, view, position, id) -> onPhotoTapped(adapter.getItem(position)));
         grid.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (!selecting) startSelecting();
             toggle(adapter.getItem(position));
             return true;
         });
@@ -277,11 +302,8 @@ public class MainActivity extends Activity {
         bar.setBackgroundColor(Ui.PANEL);
         bar.setPadding(dp(4), 0, dp(8), 0);
 
-        TextView clear = Ui.textButton(this, getString(R.string.clear));
-        clear.setOnClickListener(v -> {
-            selection.clear();
-            onSelectionChanged();
-        });
+        TextView clear = Ui.textButton(this, getString(R.string.cancel));
+        clear.setOnClickListener(v -> stopSelecting());
         bar.addView(clear);
 
         selectionCount = new TextView(this);
@@ -291,7 +313,9 @@ public class MainActivity extends Activity {
         bar.addView(selectionCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         TextView edit = Ui.textButton(this, getString(R.string.edit));
-        edit.setOnClickListener(v -> openSelection(selectedUris()));
+        edit.setOnClickListener(v -> {
+            if (!selection.isEmpty()) openSelection(selectedUris());
+        });
         bar.addView(edit);
 
         shareButton = Ui.textButton(this, getString(R.string.share));
@@ -377,11 +401,13 @@ public class MainActivity extends Activity {
         mediaChanged = false;
         new Thread(() -> {
             List<PhotoItem> photos = MediaQuery.load(getContentResolver());
+            Set<String> editedKeys = PhotoHistory.keys(getApplicationContext());
             List<Album> grouped = Album.group(photos, getString(R.string.all_photos));
             main.post(() -> {
                 loading = false;
                 if (isFinishing()) return;
                 albums = grouped;
+                edited = editedKeys;
                 byKey.clear();
                 for (PhotoItem p : photos) byKey.put(p.key(), p);
                 selection.retainOnly(byKey.keySet());
@@ -429,8 +455,19 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------- selection
 
+    private void startSelecting() {
+        selecting = true;
+        onSelectionChanged();
+    }
+
+    private void stopSelecting() {
+        selecting = false;
+        selection.clear();
+        onSelectionChanged();
+    }
+
     private void onPhotoTapped(PhotoItem p) {
-        if (!selection.isEmpty()) {
+        if (selecting) {
             toggle(p);
             return;
         }
@@ -452,8 +489,13 @@ public class MainActivity extends Activity {
 
     private void onSelectionChanged() {
         int n = selection.size();
-        selectionBar.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
-        selectionCount.setText(getResources().getQuantityString(R.plurals.selected_count, n, n));
+        if (n > 0) selecting = true;
+        selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        selectButton.setText(selecting ? R.string.cancel : R.string.select);
+        selectionCount.setText(n > 0 ? getResources().getQuantityString(R.plurals.selected_count, n, n)
+                : getString(R.string.select_hint));
+        shareButton.setEnabled(n > 0);
+        shareButton.setAlpha(n > 0 ? 1f : 0.4f);
         shareButton.setText(n > 1 ? getString(R.string.share_count, n) : getString(R.string.share));
         adapter.notifyDataSetChanged();
     }
@@ -554,8 +596,11 @@ public class MainActivity extends Activity {
             PhotoCell cell = convertView instanceof PhotoCell
                     ? (PhotoCell) convertView : new PhotoCell(MainActivity.this);
             PhotoItem p = getItem(position);
-            thumbs.load(MediaQuery.uriFor(p.id), p.id, cell.image);
+            Uri uri = MediaQuery.uriFor(p.id);
+            thumbs.load(uri, p.id, p.modified, cell.image);
+            cell.setSelectable(selecting);
             cell.setNumber(selection.numberOf(p.key()));
+            cell.setEdited(edited.contains(PhotoHistory.keyFor(uri)));
             cell.checkArea().setOnClickListener(v -> toggle(p));
             return cell;
         }

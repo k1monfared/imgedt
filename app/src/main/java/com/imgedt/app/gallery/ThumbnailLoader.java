@@ -40,7 +40,12 @@ public final class ThumbnailLoader {
     }
 
     public void load(Uri uri, long mediaId, ImageView into) {
-        final String key = uri.toString();
+        load(uri, mediaId, 0, into);
+    }
+
+    /** Like {@link #load(Uri, long, ImageView)}; a new {@code version} skips the cached thumbnail. */
+    public void load(Uri uri, long mediaId, long version, ImageView into) {
+        final String key = uri.toString() + "#" + version;
         into.setTag(key);
         Bitmap cached = cache.get(key);
         if (cached != null) {

@@ -11,12 +11,18 @@ import android.widget.TextView;
 
 import com.imgedt.editor.Ui;
 
-/** A square grid cell: the thumbnail plus numbered selection circle. */
+/**
+ * A square grid cell: the thumbnail, a small pencil mark on photos edited in the app,
+ * and numbered selection circle, which shows only while picking photos.
+ */
 public final class PhotoCell extends FrameLayout {
 
     public final ImageView image;
     public final TextView check;
     private final View dim;
+    private final ImageView editedMark;
+    private boolean selectable = true;
+    private boolean edited;
 
     public PhotoCell(Context context) {
         super(context);
@@ -30,6 +36,19 @@ public final class PhotoCell extends FrameLayout {
         dim.setBackgroundColor(0x55000000);
         dim.setVisibility(GONE);
         addView(dim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        editedMark = new ImageView(context);
+        editedMark.setImageResource(com.imgedt.editor.R.drawable.ic_tab_draw);
+        editedMark.setColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN);
+        int markPad = Ui.dp(context, 3);
+        editedMark.setPadding(markPad, markPad, markPad, markPad);
+        editedMark.setBackground(Ui.circle(0x99000000, 0, 0));
+        editedMark.setVisibility(GONE);
+        int mark = Ui.dp(context, 20);
+        LayoutParams markLp = new LayoutParams(mark, mark, Gravity.BOTTOM | Gravity.START);
+        markLp.leftMargin = Ui.dp(context, 5);
+        markLp.bottomMargin = Ui.dp(context, 5);
+        addView(editedMark, markLp);
 
         int size = Ui.dp(context, 24);
         int pad = Ui.dp(context, 6);
@@ -53,6 +72,26 @@ public final class PhotoCell extends FrameLayout {
         return (View) check.getParent();
     }
 
+    /** Shows the pencil mark for a photo that was edited and saved in the app. */
+    public void setEdited(boolean e) {
+        edited = e;
+        editedMark.setVisibility(e ? VISIBLE : GONE);
+        updateDescription();
+    }
+
+    /** The selection circle shows only while picking photos. */
+    public void setSelectable(boolean s) {
+        selectable = s;
+        checkArea().setVisibility(s ? VISIBLE : GONE);
+    }
+
+    private int number;
+
+    private void updateDescription() {
+        String base = number > 0 ? "Selected, number " + number : edited ? "Edited photo" : "Photo";
+        setContentDescription(base);
+    }
+
     /** 0 shows an empty circle; 1 and up show the pick number. */
     public void setNumber(int number) {
         int stroke = Ui.dp(getContext(), 2);
@@ -62,14 +101,16 @@ public final class PhotoCell extends FrameLayout {
             dim.setVisibility(VISIBLE);
             image.setScaleX(0.88f);
             image.setScaleY(0.88f);
-            setContentDescription("Selected, number " + number);
+            this.number = number;
+            updateDescription();
         } else {
             check.setText("");
             check.setBackground(Ui.circle(0x33000000, Color.WHITE, stroke));
             dim.setVisibility(GONE);
             image.setScaleX(1f);
             image.setScaleY(1f);
-            setContentDescription("Photo");
+            this.number = 0;
+            updateDescription();
         }
     }
 
