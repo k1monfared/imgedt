@@ -37,8 +37,8 @@ jobs:
           cat > notes.md <<NOTES
           Test build of the full editor from commit ${GITHUB_SHA::7}. Not a final release.
 
-          - Debug build, signed with a one-off key made by this build.
-          - It can't install over an ImgEdt you installed before: uninstall the old app first.
+          - Debug build, signed with the repository's shared debug key, so it installs over earlier test builds.
+          - It can't install over ImgEdt 0.1.0 or a release build: uninstall that one first.
           - Size: $(du -k "$APK" | cut -f1) KB.
           NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
