@@ -53,7 +53,7 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Rotate wheel from -90 to +90 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
 - Expand mode: allow black areas when rotating, or zoom to fill the frame
 - Pinch-to-zoom and pan
-- Reset each tool by itself, or all at once. Tools in effect are shown in blue
+- Reset each tool by itself, or all at once, with a button for each. Tools in effect are shown in blue
 - Crops are made from the full-resolution photo (up to 4096 px on the long side)
 
 ### Draw

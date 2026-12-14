@@ -46,7 +46,7 @@ public class CropActivity extends Activity {
     private LinearLayout toolRow;
     private CornersView cornersView;
     private View cornersScreen;
-    private TextView resetDialBtn, resetCornersBtn;
+    private ImageView resetDialBtn, resetCornersBtn;
     private boolean looking;
 
     /** 0 = free, -1 = the photo's own shape, otherwise width / height. */
@@ -215,14 +215,16 @@ public class CropActivity extends Activity {
         });
         actionRow.addView(expandBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
 
-        resetDialBtn = textButton("", () -> {
+        resetDialBtn = Ui.iconButton(this, R.drawable.ic_crop_reset);
+        resetDialBtn.setOnClickListener(v -> {
             cropView.resetDial(dial);
             showDial();
         });
-        actionRow.addView(resetDialBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
-        actionRow.addView(textButton("Reset all", this::resetAll), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        actionRow.addView(resetDialBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
+        ImageView resetAllBtn = Ui.iconButton(this, R.drawable.ic_crop_reset_all);
+        resetAllBtn.setContentDescription("Reset all");
+        resetAllBtn.setOnClickListener(v -> resetAll());
+        actionRow.addView(resetAllBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
         Ui.addSpacer(actionRow);
 
         ImageView doneBtn = Ui.iconButton(this, R.drawable.ic_done);
@@ -250,20 +252,9 @@ public class CropActivity extends Activity {
         });
     }
 
-    private TextView textButton(String text, Runnable action) {
-        TextView button = new Label(this);
-        button.setText(text);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(6), 0, dp(6), 0);
-        button.setOnClickListener(v -> action.run());
-        return button;
-    }
-
     /**
      * Tools in effect are blue, like the flips; the one the dial turns is underlined.
-     * The first reset button names that one, and works only when there is something to undo.
+     * The first reset button is for that one, and works only when there is something to undo.
      */
     private void refreshTools() {
         CropState s = cropView.getState();
@@ -275,7 +266,8 @@ public class CropActivity extends Activity {
             tool.getPaint().setUnderlineText(i == dial);
             tool.invalidate();
         }
-        resetDialBtn.setText("Reset " + (dial == 0 ? "rotation" : TOOLS[dial].toLowerCase(java.util.Locale.US)));
+        resetDialBtn.setContentDescription(
+                "Reset " + (dial == 0 ? "rotation" : TOOLS[dial].toLowerCase(java.util.Locale.US)));
         boolean something = s != null && Math.abs(dialValue(dial)) >= 0.05f;
         resetDialBtn.setEnabled(something);
         resetDialBtn.setAlpha(something ? 1f : 0.4f);
@@ -365,14 +357,15 @@ public class CropActivity extends Activity {
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         hint.setGravity(Gravity.CENTER);
         bar.addView(hint, new LinearLayout.LayoutParams(0, dp(48), 1));
-        resetCornersBtn = textButton("Reset corners", () -> {
+        resetCornersBtn = Ui.iconButton(this, R.drawable.ic_crop_reset);
+        resetCornersBtn.setContentDescription("Reset corners");
+        resetCornersBtn.setOnClickListener(v -> {
             cropView.resetCorners();
             screen.setVisibility(View.GONE);
             selectAspectLabel(0);
             showDial();
         });
-        bar.addView(resetCornersBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        bar.addView(resetCornersBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
         ImageView done = Ui.iconButton(this, R.drawable.ic_done);
         done.setContentDescription("Apply corners");
         done.setColorFilter(Ui.ACCENT, android.graphics.PorterDuff.Mode.SRC_IN);

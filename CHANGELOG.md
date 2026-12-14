@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The separate "Aa" button is gone from the editor. Text is under Draw
 - Draw opens with nothing selected, so you pick Draw, Sticker or Text first
 - The straightening wheel is now called Rotate, and turns up to 90 degrees each way, not 45
-- The crop screen resets the selected tool alone, or everything with Reset all. Tools in effect have their names in blue
+- The crop screen has one reset button for the selected tool and one for everything. Tools in effect have their names in blue
 - Double tap and pinch zoom on the spot you touch, not the middle of the screen
 - Edited photos keep the location they were taken at. A shared edit of one photo still leaves it out
 - The edit history and stored originals are no longer part of Android's cloud backup
