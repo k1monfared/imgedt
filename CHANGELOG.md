@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The edit history and stored originals are no longer part of Android's cloud backup
 - The app now includes AndroidX ExifInterface and the Kotlin library, both Apache-2.0, and code from EXIF Remove (see THIRD_PARTY.md)
 
+### Fixed
+- The preview could open as one flat color, most often with Edit together
+
 ## [0.4.0] - 2026-12-13
 
 - ImgEdt is now an independent app: the filter shaders and the straightening wheel were written anew, so adjustments may look a little different from earlier builds

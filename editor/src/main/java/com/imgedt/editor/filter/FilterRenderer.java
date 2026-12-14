@@ -191,12 +191,15 @@ public class FilterRenderer {
         if (glHandler == null) return;
         glHandler.post(() -> {
             if (!initialized || width <= 0 || height <= 0) return;
-            if (width == renderWidth && height == renderHeight) return;
-            renderWidth = width;
-            renderHeight = height;
-            deleteTargets(previewTargets);
-            previewTargets = createTargets(width, height);
-            uploadPreviewTextures();
+            if (width != renderWidth || height != renderHeight) {
+                renderWidth = width;
+                renderHeight = height;
+                deleteTargets(previewTargets);
+                previewTargets = createTargets(width, height);
+                uploadPreviewTextures();
+            }
+            // Drawn even when the size is already known: start-up can read the new view
+            // size while the surface still has its old buffer, one pixel at first.
             // The first frame after a resize still goes into a buffer of the old size,
             // where it shows as a smaller copy over the last picture. The second fits.
             draw();
