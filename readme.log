@@ -206,10 +206,19 @@
                 - OverlayPainter.java: Draws ops on a canvas
                 - ColorPicker.java: Palette and custom color dialog
                 - StickerPicker.java: Emoji sticker dialog
+            - tour/
+                - Tour.java: Which parts of the guided tour were seen, and showing one
+                - TourOverlay.java: Dims the screen, rings the controls and shows the step card
         - src/main/res/drawable/: Vector icons (rotate, mirror, reset, eraser, undo, expand)
         - build.gradle: Editor library module config
     - docs/
-        - index.html: GitHub Pages site with phone mockup carousel
+        - index.html: GitHub Pages landing page
+        - wiki-src/: Documentation text, one loglog file per page
+        - wiki/: The documentation pages built from wiki-src, with their stylesheet
+        - img/: Screenshots and icon
+    - scripts/
+        - build_wiki.py: Builds docs/wiki from docs/wiki-src and checks its links
+        - publish.sh: Tags and publishes a release
     - .github/workflows/
         - build.yml: CI build, JVM tests and emulator tests on every push
         - release.yml: Automated APK release on version tag
