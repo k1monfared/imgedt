@@ -1,3 +1,4 @@
+* A short guided tour, replayable from Settings
 * Captions are saved into the photo (JPEG and PNG), so they stay after uninstalling
 * Edited photos keep their location; a shared edit leaves it out
 * See, delete or scramble metadata, on one photo or a selection

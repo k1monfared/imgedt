@@ -60,6 +60,7 @@ import com.imgedt.editor.PhotoHistory;
 import com.imgedt.editor.PhotoNavigator;
 import com.imgedt.editor.ImageUtils;
 import com.imgedt.editor.ShareIntents;
+import com.imgedt.editor.tour.Tour;
 import com.imgedt.editor.Ui;
 
 import java.util.ArrayList;
@@ -232,6 +233,34 @@ public class MainActivity extends Activity {
             }
         }
         if (adapter != null) onSelectionChanged();
+        offerTour();
+    }
+
+    /** The gallery's part of the tour, once there are photos to show it on. */
+    private void offerTour() {
+        if (onSettings || !selection.isEmpty() || !folderKey.isEmpty()
+                || MediaQuery.access(this) == MediaQuery.Access.NONE) {
+            return;
+        }
+        Tour.show(this, Tour.GALLERY, java.util.Arrays.asList(
+                new Tour.Step(getString(R.string.tour_views_title),
+                        getString(R.string.tour_views_body), foldersButton, albumsButton, allButton),
+                new Tour.Step(getString(R.string.tour_pick_title),
+                        getString(R.string.tour_pick_body), grid),
+                new Tour.Step(getString(R.string.tour_size_title),
+                        getString(R.string.tour_size_body), grid),
+                new Tour.Step(getString(R.string.tour_settings_title),
+                        getString(R.string.tour_settings_body), settingsTab)));
+    }
+
+    private void replayTour() {
+        Tour.reset(this);
+        folderKey = "";
+        scrolled.clear();
+        showTab(false);
+        updateAccessViews(MediaQuery.access(this));
+        showItems();
+        offerTour();
     }
 
     @Override
@@ -285,6 +314,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (Tour.dismiss(this)) return;
         if (!selection.isEmpty()) {
             stopSelecting();
             return;
@@ -576,6 +606,7 @@ public class MainActivity extends Activity {
         items.addView(row);
         items.addView(settingsRow(R.string.export_backup, R.string.export_backup_about, v -> chooseExport()));
         items.addView(settingsRow(R.string.import_backup, R.string.import_backup_about, v -> chooseImport()));
+        items.addView(settingsRow(R.string.replay_tour, R.string.replay_tour_about, v -> replayTour()));
         items.addView(SupportSection.create(this));
 
         TextView about = new Label(this);
@@ -778,6 +809,7 @@ public class MainActivity extends Activity {
         mediaChanged = true;
         updateAccessViews(access);
         if (access != MediaQuery.Access.NONE) reload();
+        offerTour();
     }
 
     // ------------------------------------------------------------ loading

@@ -1,5 +1,6 @@
 package com.imgedt.editor;
 
+import com.imgedt.editor.tour.Tour;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Intent;
@@ -123,7 +124,7 @@ public class EditorActivity extends Activity {
     private final ImageView[] panelTabs = new ImageView[3];
     private int currentPanel;
     private TuneToolRow[] toolRows;
-    private ImageView adjustButton;
+    private ImageView adjustButton, cropButton, drawButton, menuButton;
     private CurvesView curvesView;
     private final RadioDot[] curveChannelButtons = new RadioDot[4];
     private final TextView[] blurButtons = new TextView[3];
@@ -210,6 +211,23 @@ public class EditorActivity extends Activity {
         super.onResume();
         SaveQueue.addListener(saves);
         SaveQueue.addListener(consent);
+        offerTour();
+    }
+
+    /** The editor's part of the tour, the first time one photo is opened. */
+    private void offerTour() {
+        if (together != null) return; // no history or menu to show
+        Tour.show(this, Tour.EDITOR, java.util.Arrays.asList(
+                new Tour.Step(getString(R.string.tour_adjust_title),
+                        getString(R.string.tour_adjust_body), adjustButton),
+                new Tour.Step(getString(R.string.tour_crop_title),
+                        getString(R.string.tour_crop_body), cropButton),
+                new Tour.Step(getString(R.string.tour_draw_title),
+                        getString(R.string.tour_draw_body), drawButton),
+                new Tour.Step(getString(R.string.tour_undo_title),
+                        getString(R.string.tour_undo_body), undoButton, redoButton),
+                new Tour.Step(getString(R.string.tour_more_title),
+                        getString(R.string.tour_more_body), menuButton)));
     }
 
     @Override
@@ -421,6 +439,7 @@ public class EditorActivity extends Activity {
         ImageView menu = Ui.iconButton(this, R.drawable.ic_more);
         menu.setContentDescription("More");
         menu.setOnClickListener(this::showMenu);
+        menuButton = menu;
         bar.addView(menu, new LinearLayout.LayoutParams(dp(40), dp(48)));
         if (together != null) {
             // Cancel, how many, Done: history, picking and the menu belong to one photo.
@@ -478,11 +497,13 @@ public class EditorActivity extends Activity {
         ImageView crop = Ui.iconButton(this, R.drawable.ic_tab_crop);
         crop.setContentDescription("Crop and rotate");
         crop.setOnClickListener(v -> openScreen(REQUEST_CROP));
+        cropButton = crop;
         bubble.addView(crop, new LinearLayout.LayoutParams(dp(64), dp(48)));
 
         ImageView draw = Ui.iconButton(this, R.drawable.ic_tab_draw);
         draw.setContentDescription("Draw");
         draw.setOnClickListener(v -> openScreen(REQUEST_PAINT));
+        drawButton = draw;
         bubble.addView(draw, new LinearLayout.LayoutParams(dp(64), dp(48)));
 
         adjustButton = Ui.iconButton(this, R.drawable.ic_tab_tune);
@@ -1084,6 +1105,7 @@ public class EditorActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (Tour.dismiss(this)) return;
         if (captionField.hasFocus()) finishCaption();
         else if (strip.getVisibility() == View.VISIBLE) strip.setVisibility(View.GONE);
         else if (together == null && adjustPanel.getVisibility() == View.VISIBLE) showAdjust(false);

@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="editor_name">Photo Editor</string>
+    <string name="tour_step">Step %1$d of %2$d</string>
+    <string name="tour_skip">Skip</string>
+    <string name="tour_back">Back</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_done">Done</string>
+    <string name="tour_adjust_title">Adjust</string>
+    <string name="tour_adjust_body">Exposure, contrast, color and other sliders, tone curves and blur.</string>
+    <string name="tour_crop_title">Crop and rotate</string>
+    <string name="tour_crop_body">Cut to a shape, straighten with the dial, turn or flip.</string>
+    <string name="tour_draw_title">Draw</string>
+    <string name="tour_draw_body">Paint, and add shapes, text and stickers.</string>
+    <string name="tour_undo_title">Undo and redo</string>
+    <string name="tour_undo_body">Changes are saved as you go. Every step can be taken back, also after you open the photo again.</string>
+    <string name="tour_more_title">More</string>
+    <string name="tour_more_body">Share, save a copy, go back to the original, copy edits to another photo, delete, and see or remove the photo\'s metadata.</string>
 </resources>

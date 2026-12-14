@@ -96,4 +96,14 @@
     <string name="imported">History restored: %1$d. Caption only: %2$d. Already there: %3$d. Photo not found: %4$d</string>
     <string name="import_failed">Couldn\'t read this backup</string>
     <string name="no_file_app">No app found to choose a file with</string>
+    <string name="replay_tour">Replay the tour</string>
+    <string name="replay_tour_about">Goes through the gallery now, and the editor the next time you open a photo</string>
+    <string name="tour_views_title">Three ways to look</string>
+    <string name="tour_views_body">Browse goes through your folders, Albums shows your albums side by side, and All photos shows everything by date.</string>
+    <string name="tour_pick_title">Open and pick photos</string>
+    <string name="tour_pick_body">Tap a photo to edit it. Hold one to start picking, then slide to pick more. Picked photos can be edited together, moved, deleted or shared.</string>
+    <string name="tour_size_title">Thumbnail size</string>
+    <string name="tour_size_body">Pinch to make the thumbnails larger or smaller.</string>
+    <string name="tour_settings_title">Settings</string>
+    <string name="tour_settings_body">Back up your edit history and captions, bring them back, or replay this tour.</string>
 </resources>

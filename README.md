@@ -75,6 +75,7 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Copy a photo's adjustments, tints, blur and curves, and paste them onto one photo from the editor or onto many from the gallery, with undo and redo. Crop and drawings are not copied
 - Tap a photo to edit it; a pencil mark shows the photos you've edited
 - Long press a photo to start picking, then tap circles or slide across several. Share them, save copies or delete them. In the editor, drag the picked thumbnails to reorder them
+- A short guided tour of the gallery the first time you see your photos, and of the editor the first time you open one. Skip it, or replay it from Settings
 - A Settings tab, for turning on Android's "Media management" so saving and deleting do not ask each time
 - Edits save by themselves when you leave a photo. There is no Save button (JPEG quality 95, PNG and WebP keep their type). Edited files keep the date taken, camera and location. A shared edit of one photo leaves the location out
 - The original and every step are kept in the app, so Undo and Redo work at any later time and Original brings the untouched photo back

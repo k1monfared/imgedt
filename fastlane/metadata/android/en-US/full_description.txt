@@ -1,6 +1,7 @@
 ImgEdt is a photo editor that opens straight onto your photos. It has no ads, no tracking and no network permission.
 
 Browse
+* A short guided tour the first time, replayable from Settings
 * Three views: Browse, Albums and All photos, with pinch to change the thumbnail size
 * Pick photos or whole albums, then edit, share, move or delete them together
 

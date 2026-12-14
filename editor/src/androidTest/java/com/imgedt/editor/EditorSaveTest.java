@@ -1,5 +1,6 @@
 package com.imgedt.editor;
 
+import com.imgedt.editor.tour.Tour;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -65,6 +66,8 @@ public class EditorSaveTest {
         }
         original = PhotoHistoryTest.read(item);
         PhotoHistory.forget(ctx, item);
+        // The tour would take the first Back for itself.
+        Tour.markSeen(ctx, Tour.EDITOR);
     }
 
     @After
@@ -148,6 +151,17 @@ public class EditorSaveTest {
         } finally {
             PhotoHistory.forget(ctx, made[0]);
             ctx.getContentResolver().delete(made[0], null, null);
+        }
+    }
+
+    @Test
+    public void onTheFirstOpenBackEndsTheTourAndTheEditorStays() {
+        Tour.reset(ctx);
+        try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(intent())) {
+            waitForEditor(scenario);
+            scenario.onActivity(EditorActivity::onBackPressed);
+            assertTrue(Tour.seen(ctx, Tour.EDITOR));
+            scenario.onActivity(a -> assertFalse(a.isFinishing()));
         }
     }
 
