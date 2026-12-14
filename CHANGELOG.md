@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Export and import a backup of the edit history and captions from Settings. Original photos are left out unless you tick them
 
 ### Changed
+- A new icon: the I inside the corners of a crop frame
 - A rule of thirds grid on the crop screen, with finer ninths while rotating
 - The separate "Aa" button is gone from the editor. Text is under Draw
 - Draw opens with nothing selected, so you pick Draw, Sticker or Text first

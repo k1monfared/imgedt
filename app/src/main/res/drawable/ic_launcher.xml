@@ -8,15 +8,15 @@
     <path
         android:fillColor="#1A1A2E"
         android:pathData="M54,54m-48,0a48,48 0,1 1,96 0a48,48 0,1 1,-96 0" />
-    <!-- Stylized "I" shape representing image editing -->
+    <!-- The I of ImgEdt -->
     <path
         android:fillColor="#4FC3F7"
-        android:pathData="M36,30 L72,30 L72,38 L58,38 L58,70 L72,70 L72,78 L36,78 L36,70 L50,70 L50,38 L36,38 Z" />
-    <!-- Small edit pencil accent -->
+        android:pathData="M42,36 H66 V43 H58 V65 H66 V72 H42 V65 H50 V43 H42 Z" />
+    <!-- Two corners of a crop frame -->
     <path
         android:fillColor="#FF9800"
-        android:pathData="M68,22 L76,30 L72,34 L64,26 Z" />
+        android:pathData="M25,25 H45 V31 H31 V45 H25 Z" />
     <path
         android:fillColor="#FF9800"
-        android:pathData="M62,24 L64,26 L60,30 L58,28 Z" />
+        android:pathData="M83,83 H63 V77 H77 V63 H83 Z" />
 </vector>
