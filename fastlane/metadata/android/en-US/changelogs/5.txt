@@ -1,9 +1,11 @@
-* A short guided tour, replayable from Settings
-* Captions are saved into the photo (JPEG and PNG), so they stay after uninstalling
+* Fix perspective: dials, four corners or Auto
+* A guided tour, replayable from Settings
+* Captions are saved into the photo (JPEG, PNG)
 * Edited photos keep their location; a shared edit leaves it out
-* See, delete or scramble metadata, on one photo or a selection
+* See, delete or scramble metadata, one photo or a selection
 * Marks show erased and scrambled photos
-* Export and import your edit history and captions
-* Guide grid while cropping and rotating
+* Export and import edit history and captions
+* Grid while cropping
 * Zoom goes where you tap or pinch
-* Keep the app's data when uninstalling (Android 10 and later)
+* Keep app data when uninstalling (Android 10+)
+* New icon

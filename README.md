@@ -46,6 +46,9 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 
 ### Crop and Rotate
 
+- Perspective: vertical, horizontal and shear dials beside straighten, zooming in so no empty corners show
+- Corners: drag four dots onto a page, sign or painting to flatten it, in about its real proportions (after Zhang and He, "Whiteboard scanning and image enhancement")
+- Auto: sets straighten, vertical and horizontal from the straight lines in the photo (a small line finder after the LSD method, written for this app, no added libraries)
 - 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
 - Straightening wheel from -90 to +90 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
 - Expand mode: allow black areas when rotating, or zoom to fill the frame
@@ -138,6 +141,9 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 - `CropAreaView`: Draws the crop overlay (dimmed surround, rule-of-thirds grid, corner handles) and handles resize touch events with aspect ratio constraints
 - `CropView`: Displays the image with `Matrix`-based transformations via `ScaleGestureDetector`. Enforces a content-covers-frame constraint after gesture release.
 - `CropRotationWheel`: Horizontal drag-to-rotate control with tick marks and snap-to-zero
+- `Homography`, `Perspective`: the perspective math, applied between the photo and the pan and zoom
+- `CornersView`: four draggable dots with a magnifier
+- `LineFinder`, `AutoPerspective`: find straight edges and solve for the dials
 
 ### Paint System
 
@@ -284,7 +290,12 @@ imgedt/
 │       │   ├── CropView.java           # Image pan/zoom/rotate gestures, full-size crop
 │       │   ├── CropAreaView.java       # Crop overlay with draggable handles
 │       │   ├── CropRotationWheel.java  # Straightening wheel
-│       │   └── CropState.java          # Transform state
+│       │   ├── CropState.java          # Transform state
+│       │   ├── Homography.java         # 3 by 3 perspective transforms
+│       │   ├── Perspective.java        # Dials, four corners and real proportions
+│       │   ├── CornersView.java        # Drag the four corners
+│       │   ├── LineFinder.java         # Straight edges in a photo
+│       │   └── AutoPerspective.java    # Dial settings from those edges
 │       └── paint/
 │           ├── PaintActivity.java      # Draw screen with tools and options
 │           ├── PaintView.java          # Vector drawing, entities, undo and redo

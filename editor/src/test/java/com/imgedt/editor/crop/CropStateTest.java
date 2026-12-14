@@ -409,4 +409,53 @@ public class CropStateTest {
         assertFalse(s.mirrored);
         assertEquals(12, s.rotation, DELTA);
     }
+
+    // --- Perspective ---
+
+    /** Where a point of the photo, measured from its middle, shows on screen. */
+    private static double[] shownAt(CropState s, double x, double y) {
+        double[] p = s.upright().then(s.warp()).apply(x, y);
+        float[] f = {(float) p[0], (float) p[1]};
+        s.matrix.mapPoints(f);
+        return new double[]{f[0], f[1]};
+    }
+
+    private CropState tilted() {
+        state.resetTransform(new RectF(-200, -150, 200, 150));
+        state.vertical = 20;
+        state.horizontal = -10;
+        state.fit(400, 300);
+        return state;
+    }
+
+    @Test
+    public void afterATiltTheFrameIsStillAllPhoto() {
+        CropState s = tilted();
+        assertTrue(s.covers(new RectF(-200, -150, 200, 150)));
+        assertTrue("zoomed in to hide the empty corners", s.scale > 1.02f);
+        assertTrue(s.hasChanges());
+    }
+
+    @Test
+    public void aFlipMirrorsATiltedPhotoExactly() {
+        CropState s = tilted();
+        double[] before = shownAt(s, 120, -90);
+        s.flipHorizontal();
+        double[] after = shownAt(s, 120, -90);
+        assertEquals(-before[0], after[0], 0.01);
+        assertEquals(before[1], after[1], 0.01);
+    }
+
+    @Test
+    public void aQuarterTurnKeepsTheCorrection() {
+        CropState s = tilted();
+        double[] a = shownAt(s, -100, -80), b = shownAt(s, 100, -80), c = shownAt(s, -100, 80);
+        double before = Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.hypot(c[0] - a[0], c[1] - a[1]);
+        s.quarterTurn(-90);
+        s.resetTransform(new RectF(-150, -200, 150, 200));
+        a = shownAt(s, -100, -80);
+        b = shownAt(s, 100, -80);
+        c = shownAt(s, -100, 80);
+        assertEquals(before, Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.hypot(c[0] - a[0], c[1] - a[1]), 0.001);
+    }
 }

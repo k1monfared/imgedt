@@ -8,6 +8,7 @@ import android.graphics.RectF;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -36,6 +37,17 @@ public class CropActivity extends Activity {
     private Bitmap displayBitmap;
     private EditSession session;
 
+    /** What the dial turns, in the order of the labels above it, then the two other tools. */
+    private static final String[] TOOLS = {"Straighten", "Vertical", "Horizontal", "Shear", "Corners", "Auto"};
+    private static final float[] DIAL_RANGE = {90, 30, 30, 20};
+    private static final int CORNERS = 4;
+
+    private int dial;
+    private LinearLayout toolRow;
+    private CornersView cornersView;
+    private View cornersScreen;
+    private boolean looking;
+
     /** 0 = free, -1 = the photo's own shape, otherwise width / height. */
     static final String[] ASPECT_NAMES = {
             "Free", "Original", "Square", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5", "7:5", "5:7", "16:9", "9:16"};
@@ -56,7 +68,7 @@ public class CropActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
-        int panelHeight = dp(64 + 36 + 48);
+        int panelHeight = dp(36 + 64 + 36 + 48);
 
         cropView = new CropView(this);
         FrameLayout.LayoutParams cropLp = new FrameLayout.LayoutParams(
@@ -85,20 +97,47 @@ public class CropActivity extends Activity {
         bottomLp.gravity = Gravity.BOTTOM;
         root.addView(bottomPanel, bottomLp);
 
+        HorizontalScrollView toolScroll = new HorizontalScrollView(this);
+        toolScroll.setHorizontalScrollBarEnabled(false);
+        toolScroll.setFillViewport(true);
+        toolRow = new LinearLayout(this);
+        toolRow.setGravity(Gravity.CENTER);
+        for (int i = 0; i < TOOLS.length; i++) {
+            final int index = i;
+            TextView btn = new Label(this);
+            btn.setText(TOOLS[i]);
+            btn.setTextColor(i == 0 ? Ui.ACCENT : Color.WHITE);
+            btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            btn.setGravity(Gravity.CENTER);
+            btn.setPadding(dp(8), 0, dp(8), 0);
+            btn.setOnClickListener(v -> selectTool(index));
+            toolRow.addView(btn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        toolScroll.addView(toolRow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bottomPanel.addView(toolScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
+
         // Flips at the left of the wheel, rotate at the right.
         FrameLayout wheelRow = new FrameLayout(this);
         rotationWheel = new CropRotationWheel(this);
         rotationWheel.setListener(new CropRotationWheel.Listener() {
             @Override
+            public void onRotationStarted() {
+                cropView.beginTilt();
+            }
+
+            @Override
             public void onRotationChanged(float angle) {
                 areaView.showNinths(true);
-                cropView.setFreeRotation(angle);
+                turnDial(angle);
             }
 
             @Override
             public void onRotationEnded(float angle) {
                 areaView.showNinths(false);
-                cropView.setFreeRotation(angle);
+                turnDial(angle);
             }
         });
         FrameLayout.LayoutParams wheelLp = new FrameLayout.LayoutParams(
@@ -120,7 +159,7 @@ public class CropActivity extends Activity {
         rotate90Btn.setContentDescription("Rotate 90 degrees");
         rotate90Btn.setOnClickListener(v -> {
             cropView.rotate90(-90);
-            rotationWheel.setAngle(0);
+            showDial();
             refreshWheelButtons();
         });
         this.rotateBtn = rotate90Btn;
@@ -190,6 +229,11 @@ public class CropActivity extends Activity {
         bottomPanel.addView(actionRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
+        cornersScreen = buildCornersScreen();
+        cornersScreen.setVisibility(View.GONE);
+        root.addView(cornersScreen, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         setContentView(root);
         Ui.padForSystemBars(root);
 
@@ -205,11 +249,110 @@ public class CropActivity extends Activity {
         button.setContentDescription(name);
         button.setOnClickListener(v -> {
             flip.run();
-            CropState s = cropView.getState();
-            if (s != null) rotationWheel.setAngle(s.rotation); // the tilt flips too
+            showDial(); // the tilts flip too
             refreshWheelButtons();
         });
         return button;
+    }
+
+    private void selectTool(int index) {
+        if (index == CORNERS) {
+            cropView.showCorners(cornersView);
+            cornersScreen.setVisibility(View.VISIBLE);
+        } else if (index > CORNERS) {
+            autoLevel();
+        } else {
+            dial = index;
+            for (int i = 0; i < CORNERS; i++) {
+                ((TextView) toolRow.getChildAt(i)).setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+            }
+            showDial();
+        }
+    }
+
+    /** Points the dial at what it now turns. */
+    private void showDial() {
+        CropState s = cropView.getState();
+        rotationWheel.setRange(DIAL_RANGE[dial], TOOLS[dial]);
+        rotationWheel.setAngle(s == null ? 0 : dial == 0 ? s.rotation : cropView.getTilt(dial));
+    }
+
+    private void turnDial(float angle) {
+        if (dial == 0) cropView.setFreeRotation(angle);
+        else cropView.setTilt(dial, angle);
+    }
+
+    /** Reads the photo's lines off the main thread, then sets the dials from them. */
+    private void autoLevel() {
+        if (looking) return;
+        looking = true;
+        new Thread(() -> {
+            java.util.List<double[]> lines = CropView.edges(displayBitmap);
+            runOnUiThread(() -> {
+                looking = false;
+                if (isFinishing()) return;
+                String said = null;
+                if (!cropView.level(lines)) said = "No straight lines to go by";
+                else if (cropView.isLevel()) said = "The photo already looks straight";
+                showDial();
+                if (said != null) Toast.makeText(this, said, Toast.LENGTH_SHORT).show();
+            });
+        }).start();
+    }
+
+    /** The screen for dragging four corners, laid over the crop screen. */
+    private View buildCornersScreen() {
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Color.BLACK);
+        screen.setClickable(true);
+        cornersView = new CornersView(this);
+        screen.addView(cornersView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Ui.PANEL);
+        ImageView cancel = Ui.iconButton(this, R.drawable.ic_close);
+        cancel.setContentDescription("Cancel corners");
+        cancel.setOnClickListener(v -> screen.setVisibility(View.GONE));
+        bar.addView(cancel, new LinearLayout.LayoutParams(dp(56), dp(48)));
+        TextView hint = new Label(this);
+        hint.setText("Drag the dots onto the corners");
+        hint.setTextColor(Color.WHITE);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        hint.setGravity(Gravity.CENTER);
+        bar.addView(hint, new LinearLayout.LayoutParams(0, dp(48), 1));
+        ImageView done = Ui.iconButton(this, R.drawable.ic_done);
+        done.setContentDescription("Apply corners");
+        done.setColorFilter(Ui.ACCENT, android.graphics.PorterDuff.Mode.SRC_IN);
+        done.setOnClickListener(v -> {
+            if (!cropView.flatten(cornersView.corners())) {
+                Toast.makeText(this, "Put the dots on the four corners, without crossing", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            screen.setVisibility(View.GONE);
+            selectAspectLabel(0);
+            showDial();
+        });
+        bar.addView(done, new LinearLayout.LayoutParams(dp(56), dp(48)));
+        screen.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        return screen;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (cornersScreen != null && cornersScreen.getVisibility() == View.VISIBLE) {
+            cornersScreen.setVisibility(View.GONE);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void selectAspectLabel(int index) {
+        for (int i = 0; i < aspectRow.getChildCount(); i++) {
+            ((TextView) aspectRow.getChildAt(i)).setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
+        }
     }
 
     private float photoAspect() {
@@ -224,15 +367,14 @@ public class CropActivity extends Activity {
         areaView.setLockedAspectRatio(ratio);
         areaView.calculateInitialRect(ratio > 0 ? ratio : photoAspect());
         RectF cropRect = areaView.getCropRect();
-        rotationWheel.setAngle(0); // a new shape starts level
-        cropView.resetToFit(cropRect);
-        for (int i = 0; i < aspectRow.getChildCount(); i++) {
-            ((TextView) aspectRow.getChildAt(i)).setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
-        }
+        cropView.resetToFit(cropRect); // a new shape starts level
+        showDial();
+        selectAspectLabel(index);
     }
 
     private void resetAll() {
-        rotationWheel.setAngle(0);
+        CropState before = cropView.getState();
+        if (before != null) before.clearPerspective();
         cropView.setAllowBlackAreas(false);
         Ui.tint(expandBtn, false);
         CropState s = cropView.getState();

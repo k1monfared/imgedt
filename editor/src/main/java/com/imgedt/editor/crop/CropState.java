@@ -3,6 +3,9 @@ package com.imgedt.editor.crop;
 import android.graphics.Matrix;
 import android.graphics.RectF;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Holds the crop transform state: translation, scale, rotation, orientation, mirror.
  */
@@ -21,6 +24,10 @@ public class CropState {
     public boolean flippedH, flippedV;
     public int quarterTurns;
     public final Matrix matrix = new Matrix();
+    /** The perspective dials, in degrees, as seen on screen. */
+    public float vertical, horizontal, shear;
+    /** Perspective already settled: four dragged corners, or a tilt carried through a quarter turn. */
+    Homography flat = Homography.identity();
 
     public CropState(float width, float height) {
         this.width = width;
@@ -60,6 +67,7 @@ public class CropState {
     public void reset(RectF cropRect) {
         orientation = 0;
         mirrored = false;
+        clearPerspective();
         resetTransform(cropRect);
     }
 
@@ -96,38 +104,181 @@ public class CropState {
                 || Math.abs(scale - minimumScale) > EPSILON
                 || Math.abs(rotation) > EPSILON
                 || orientation != 0
-                || mirrored;
+                || mirrored
+                || !warp().isIdentity();
+    }
+
+    // ------------------------------------------------------------- perspective
+
+    /** The mirroring and quarter turns, which come before any perspective correction. */
+    Homography upright() {
+        return Homography.scale(mirrored ? -1 : 1, 1).then(Homography.rotate(orientation));
+    }
+
+    /** All the perspective correction: what was settled, then the three dials. */
+    Homography warp() {
+        return flat.then(Perspective.sliders(vertical, horizontal, shear,
+                getOrientedWidth(), getOrientedHeight()));
+    }
+
+    void clearPerspective() {
+        flat = Homography.identity();
+        vertical = horizontal = shear = 0;
+    }
+
+    /** Turns by a quarter, keeping the correction on the photo as it turns. */
+    void quarterTurn(int degrees) {
+        flat = Homography.rotate(-degrees).then(warp()).then(Homography.rotate(degrees));
+        vertical = horizontal = shear = 0;
+        orientation = (orientation + degrees + 360) % 360;
     }
 
     // ------------------------------------------- keeping the frame inside the photo
+
+    /**
+     * The part of the photo in front of the viewer after the correction, as a
+     * shape with no dents, in the space {@link #matrix} starts from.
+     */
+    private List<double[]> outline() {
+        Homography warp = warp(), back = warp.inverse();
+        double[] seen = back.apply(0, 0); // the middle is always in view
+        double sign = Math.signum(warp.depth(seen[0], seen[1]));
+        // Stop well short of the horizon, where the photo runs off to nowhere.
+        double nearest = 0.1 * Math.abs(warp.depth(seen[0], seen[1]));
+        double w = getOrientedWidth() / 2, h = getOrientedHeight() / 2;
+        List<double[]> corners = new ArrayList<>();
+        corners.add(new double[]{-w, -h});
+        corners.add(new double[]{w, -h});
+        corners.add(new double[]{w, h});
+        corners.add(new double[]{-w, h});
+        double x = sign * warpRow(warp, 0), y = sign * warpRow(warp, 1);
+        double z = sign * warp.depth(0, 0) - nearest;
+        List<double[]> out = new ArrayList<>();
+        for (double[] p : clip(corners, x, y, -z)) out.add(warp.apply(p[0], p[1]));
+        return out;
+    }
+
+    /** How fast the depth grows along x (axis 0) or y (axis 1). */
+    private static double warpRow(Homography warp, int axis) {
+        return warp.depth(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0) - warp.depth(0, 0);
+    }
+
+    /** The part of a shape where x * nx + y * ny is at least d. */
+    private static List<double[]> clip(List<double[]> shape, double nx, double ny, double d) {
+        List<double[]> out = new ArrayList<>();
+        for (int i = 0; i < shape.size(); i++) {
+            double[] a = shape.get(i), b = shape.get((i + 1) % shape.size());
+            double da = a[0] * nx + a[1] * ny - d, db = b[0] * nx + b[1] * ny - d;
+            if (da >= 0) out.add(a);
+            if (da * db < 0) {
+                double t = da / (da - db);
+                out.add(new double[]{a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])});
+            }
+        }
+        return out;
+    }
+
+    /** The inward unit normal and offset of each side of a shape: nx, ny, d. */
+    private static List<double[]> sides(List<double[]> shape) {
+        double area = 0;
+        for (int i = 0; i < shape.size(); i++) {
+            double[] a = shape.get(i), b = shape.get((i + 1) % shape.size());
+            area += a[0] * b[1] - b[0] * a[1];
+        }
+        double turn = Math.signum(area);
+        List<double[]> sides = new ArrayList<>();
+        for (int i = 0; i < shape.size(); i++) {
+            double[] a = shape.get(i), b = shape.get((i + 1) % shape.size());
+            double length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (length < 1e-9) continue;
+            double nx = -turn * (b[1] - a[1]) / length, ny = turn * (b[0] - a[0]) / length;
+            sides.add(new double[]{nx, ny, nx * a[0] + ny * a[1]});
+        }
+        return sides;
+    }
+
+    /** The frame's corners and its middle, brought back to where the photo's outline is. */
+    private double[][] inPhoto(RectF frame) {
+        Matrix back = new Matrix();
+        if (!matrix.invert(back)) return null;
+        float[] p = {frame.left, frame.top, frame.right, frame.top,
+                frame.right, frame.bottom, frame.left, frame.bottom, 0, 0};
+        back.mapPoints(p);
+        double[][] out = new double[5][];
+        for (int i = 0; i < 5; i++) out[i] = new double[]{p[2 * i], p[2 * i + 1]};
+        return out;
+    }
 
     /**
      * True when no part of {@code frame} is off the photo. The frame is given from
      * the point the transform turns around, which is the middle of the crop frame.
      */
     public boolean covers(RectF frame) {
-        RectF in = inPhoto(frame);
+        double[][] in = inPhoto(frame);
         if (in == null) return false;
-        float slack = 0.5f / scale;
-        float w = getOrientedWidth() / 2 + slack, h = getOrientedHeight() / 2 + slack;
-        return in.left >= -w && in.right <= w && in.top >= -h && in.bottom <= h;
+        double slack = 0.5 / scale;
+        for (double[] side : sides(outline())) {
+            for (int i = 0; i < 4; i++) {
+                if (side[0] * in[i][0] + side[1] * in[i][1] < side[2] - slack) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Where the frame's middle may be for it to fit, once zoomed in by {@code grow}. */
+    private static List<double[]> room(List<double[]> outline, double[][] in, double grow) {
+        List<double[]> room = outline;
+        for (double[] side : sides(outline)) {
+            double reach = Double.MAX_VALUE;
+            for (int i = 0; i < 4; i++) {
+                reach = Math.min(reach, side[0] * (in[i][0] - in[4][0]) + side[1] * (in[i][1] - in[4][1]));
+            }
+            room = clip(room, side[0], side[1], side[2] - reach / grow - 1e-4);
+        }
+        return room;
+    }
+
+    /** The point of a shape, or inside it, nearest to the given one. */
+    private static double[] nearest(List<double[]> shape, double[] to) {
+        boolean inside = true;
+        for (double[] side : sides(shape)) inside &= side[0] * to[0] + side[1] * to[1] >= side[2] - 1e-6;
+        if (inside && shape.size() > 2) return to;
+        double[] best = shape.get(0);
+        for (int i = 0; i < shape.size(); i++) {
+            double[] a = shape.get(i), b = shape.get((i + 1) % shape.size());
+            double dx = b[0] - a[0], dy = b[1] - a[1], length = dx * dx + dy * dy;
+            double t = length == 0 ? 0 : ((to[0] - a[0]) * dx + (to[1] - a[1]) * dy) / length;
+            t = Math.max(0, Math.min(1, t));
+            double[] p = {a[0] + t * dx, a[1] + t * dy};
+            if (Math.hypot(p[0] - to[0], p[1] - to[1]) < Math.hypot(best[0] - to[0], best[1] - to[1])) best = p;
+        }
+        return best;
     }
 
     /** Zooms and moves the photo as little as needed to cover a frame of this size. */
     public void fit(float frameWidth, float frameHeight) {
         RectF frame = new RectF(-frameWidth / 2, -frameHeight / 2, frameWidth / 2, frameHeight / 2);
-        RectF in = inPhoto(frame);
+        double[][] in = inPhoto(frame);
         if (in == null) return;
-        float w = getOrientedWidth(), h = getOrientedHeight();
-        float grow = Math.max(in.width() / w, in.height() / h);
-        if (grow > 1) {
-            scale(grow, 0, 0);
-            in = inPhoto(frame);
+        List<double[]> outline = outline();
+        double grow = 1;
+        List<double[]> room = room(outline, in, grow);
+        if (room.isEmpty()) {
+            double low = 1, high = 2;
+            while (room(outline, in, high).isEmpty() && high < 1e4) high *= 2;
+            for (int i = 0; i < 30; i++) {
+                double half = (low + high) / 2;
+                if (room(outline, in, half).isEmpty()) low = half;
+                else high = half;
+            }
+            grow = high;
+            room = room(outline, in, grow);
+            if (room.isEmpty()) return;
+            scale((float) grow, 0, 0);
         }
-        float dx = in.left < -w / 2 ? -w / 2 - in.left : in.right > w / 2 ? w / 2 - in.right : 0;
-        float dy = in.top < -h / 2 ? -h / 2 - in.top : in.bottom > h / 2 ? h / 2 - in.bottom : 0;
-        if (dx == 0 && dy == 0) return;
-        float[] move = {dx, dy};
+        double[] to = nearest(room, in[4]);
+        float[] move = {(float) (to[0] - in[4][0]), (float) (to[1] - in[4][1])};
+        if (Math.abs(move[0]) < 1e-3f && Math.abs(move[1]) < 1e-3f) return;
         matrix.mapVectors(move);
         translate(-move[0], -move[1]);
     }
@@ -168,23 +319,18 @@ public class CropState {
         return best;
     }
 
-    /** The box around {@code frame} as it lies on the unscaled, untilted photo. */
-    private RectF inPhoto(RectF frame) {
-        Matrix back = new Matrix();
-        if (!matrix.invert(back)) return null;
-        RectF out = new RectF(frame);
-        back.mapRect(out);
-        return out;
-    }
-
     // ------------------------------------------------------------------- flips
 
     public void flipHorizontal() {
+        horizontal = -horizontal;
+        shear = -shear;
         flip(-1, 1, 360);
         flippedH = !flippedH;
     }
 
     public void flipVertical() {
+        vertical = -vertical;
+        shear = -shear;
         flip(1, -1, 540);
         flippedV = !flippedV;
     }
@@ -194,6 +340,7 @@ public class CropState {
      * order, so they are mirrored along with it.
      */
     private void flip(int sx, int sy, int turn) {
+        flat = Homography.scale(sx, sy).then(flat).then(Homography.scale(sx, sy));
         mirrored = !mirrored;
         orientation = (turn - orientation) % 360;
         matrix.preScale(sx, sy);

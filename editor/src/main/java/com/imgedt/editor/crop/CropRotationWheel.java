@@ -19,6 +19,7 @@ import java.util.Locale;
 public class CropRotationWheel extends View {
 
     public interface Listener {
+        void onRotationStarted();
         void onRotationChanged(float angle);
         void onRotationEnded(float angle);
     }
@@ -33,6 +34,7 @@ public class CropRotationWheel extends View {
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private float angle;
+    private float range = MAX_ANGLE;
     private float lastX;
     private Listener listener;
 
@@ -49,6 +51,13 @@ public class CropRotationWheel extends View {
         this.listener = listener;
     }
 
+    /** How far the dial turns each way, and what it is for. */
+    void setRange(float degrees, String name) {
+        range = degrees;
+        setContentDescription(name);
+        setAngle(angle);
+    }
+
     public float getAngle() {
         return angle;
     }
@@ -63,6 +72,7 @@ public class CropRotationWheel extends View {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 lastX = event.getX();
+                if (listener != null) listener.onRotationStarted();
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -84,7 +94,7 @@ public class CropRotationWheel extends View {
         float next = clamp(angle + degrees);
         if (next == angle) return;
         boolean passedMark = Math.floor(angle / STEP) != Math.floor(next / STEP);
-        if (passedMark || Math.abs(next) == MAX_ANGLE) {
+        if (passedMark || Math.abs(next) == range) {
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         }
         setAngle(next);
@@ -98,7 +108,7 @@ public class CropRotationWheel extends View {
         float line = getHeight() / 2f;
         float reach = Math.max(1f, middle - dp(16));
 
-        for (int degrees = -(int) MAX_ANGLE; degrees <= MAX_ANGLE; degrees += STEP) {
+        for (int degrees = -(int) range; degrees <= range; degrees += STEP) {
             float offset = (degrees - angle) * dp(DP_PER_DEGREE);
             float away = Math.abs(offset) / reach;
             if (away >= 1f) continue;
@@ -122,8 +132,8 @@ public class CropRotationWheel extends View {
         return String.format(Locale.US, "%.1f\u00ba", shown);
     }
 
-    private static float clamp(float value) {
-        return Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, value));
+    private float clamp(float value) {
+        return Math.max(-range, Math.min(range, value));
     }
 
     private float dp(float value) {

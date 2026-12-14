@@ -11,6 +11,9 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * View that displays the image being cropped and handles pan/zoom gestures.
  * Works in coordination with CropAreaView for the crop overlay.
@@ -90,7 +93,7 @@ public class CropView extends View {
     public void resetToFit(RectF cropRect) {
         if (state == null || cropRect == null) return;
         state.resetTransform(cropRect);
-        invalidate();
+        fitContentInBounds();
     }
 
     /**
@@ -98,7 +101,7 @@ public class CropView extends View {
      */
     public void rotate90(int degrees) {
         if (state == null || areaView == null) return;
-        state.orientation = (state.orientation + degrees + 360) % 360;
+        state.quarterTurn(degrees);
         state.quarterTurns = (state.quarterTurns + 1) % 4;
         boolean h = state.flippedH;
         state.flippedH = state.flippedV;
@@ -126,6 +129,128 @@ public class CropView extends View {
         state.rotate(delta, 0, 0);
         fitContentInBounds();
         invalidate();
+    }
+
+    // ------------------------------------------------------------- perspective
+
+    static final int VERTICAL = 1, HORIZONTAL = 2, SHEAR = 3;
+
+    private final Matrix beforeTilt = new Matrix();
+    private float beforeScale, beforeX, beforeY;
+
+    /** Remembers the zoom, so turning a perspective dial back undoes the zooming too. */
+    void beginTilt() {
+        if (state == null) return;
+        beforeTilt.set(state.matrix);
+        beforeScale = state.scale;
+        beforeX = state.x;
+        beforeY = state.y;
+    }
+
+    void setTilt(int which, float degrees) {
+        if (state == null) return;
+        state.matrix.set(beforeTilt);
+        state.scale = beforeScale;
+        state.x = beforeX;
+        state.y = beforeY;
+        if (which == VERTICAL) state.vertical = degrees;
+        else if (which == HORIZONTAL) state.horizontal = degrees;
+        else state.shear = degrees;
+        fitContentInBounds();
+    }
+
+    float getTilt(int which) {
+        if (state == null) return 0;
+        return which == VERTICAL ? state.vertical : which == HORIZONTAL ? state.horizontal : state.shear;
+    }
+
+    /** Bitmap pixels, through mirroring, turns and perspective, around the middle. */
+    private Homography placed() {
+        return Homography.translate(-bitmap.getWidth() / 2.0, -bitmap.getHeight() / 2.0)
+                .then(state.upright()).then(state.warp());
+    }
+
+    /** Puts the photo up in {@code corners} for its four dots to be dragged. */
+    void showCorners(CornersView corners) {
+        if (state == null) return;
+        corners.show(bitmap, placed(), state.getOrientedWidth(), state.getOrientedHeight());
+    }
+
+    /**
+     * Makes the four-cornered shape into an upright rectangle and frames it.
+     *
+     * @param quad corners as {@link CornersView#corners} gives them
+     * @return false when they can't be the corners of a rectangle
+     */
+    boolean flatten(double[] quad) {
+        if (state == null || areaView == null || !Perspective.isConvex(quad)) return false;
+        Perspective.Flat flat = Perspective.flatten(quad, state.getOrientedWidth(),
+                state.getOrientedHeight(), state.warp().isIdentity());
+        state.flat = state.warp().then(flat.map);
+        state.vertical = state.horizontal = state.shear = 0;
+        areaView.setLockedAspectRatio(0);
+        areaView.calculateInitialRect((float) (flat.width / flat.height));
+        RectF frame = areaView.getCropRect();
+        state.resetTransform(frame);
+        state.scale((float) (frame.width() / flat.width) / state.scale, 0, 0);
+        fitContentInBounds();
+        return true;
+    }
+
+    /** The straight edges of the photo, in pixels of the shown bitmap. */
+    static List<double[]> edges(Bitmap bitmap) {
+        float shrink = Math.min(1f, 640f / Math.max(bitmap.getWidth(), bitmap.getHeight()));
+        int w = Math.max(3, Math.round(bitmap.getWidth() * shrink));
+        int h = Math.max(3, Math.round(bitmap.getHeight() * shrink));
+        Bitmap small = Bitmap.createScaledBitmap(bitmap, w, h, true);
+        int[] pixels = new int[w * h];
+        small.getPixels(pixels, 0, w, 0, 0, w, h);
+        if (small != bitmap) small.recycle();
+        for (int i = 0; i < pixels.length; i++) {
+            int c = pixels[i];
+            pixels[i] = (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8;
+        }
+        List<double[]> lines = LineFinder.find(pixels, w, h);
+        double kx = (double) bitmap.getWidth() / w, ky = (double) bitmap.getHeight() / h;
+        for (double[] l : lines) {
+            l[0] *= kx;
+            l[1] *= ky;
+            l[2] *= kx;
+            l[3] *= ky;
+        }
+        return lines;
+    }
+
+    /**
+     * Sets straightening, vertical and horizontal from the photo's own lines.
+     *
+     * @param lines as {@link #edges} gives them
+     * @return false when there is too little to go by
+     */
+    boolean level(List<double[]> lines) {
+        if (state == null || areaView == null) return false;
+        Homography settled = Homography.translate(-bitmap.getWidth() / 2.0, -bitmap.getHeight() / 2.0)
+                .then(state.upright()).then(state.flat);
+        List<double[]> seen = new ArrayList<>();
+        for (double[] l : lines) {
+            double[] a = settled.apply(l[0], l[1]), b = settled.apply(l[2], l[3]);
+            seen.add(new double[]{a[0], a[1], b[0], b[1]});
+        }
+        double[] found = AutoPerspective.solve(seen, state.getOrientedWidth(), state.getOrientedHeight());
+        if (found == null) return false;
+        state.resetTransform(areaView.getCropRect());
+        state.vertical = (float) found[1];
+        state.horizontal = (float) found[2];
+        state.shear = 0;
+        state.rotate((float) found[0], 0, 0);
+        fitContentInBounds();
+        return true;
+    }
+
+    /** True when no dial is turned far enough to see. */
+    boolean isLevel() {
+        return Math.abs(state.rotation) < 0.3f && Math.abs(state.vertical) < 0.3f
+                && Math.abs(state.horizontal) < 0.3f;
     }
 
     public void setAllowBlackAreas(boolean allow) {
@@ -195,6 +320,7 @@ public class CropView extends View {
         if (state.mirrored) m.postScale(-1, 1);
         m.postScale(1 / k, 1 / k);
         m.postRotate(state.orientation);
+        m.postConcat(state.warp().toMatrix());
         m.postConcat(state.matrix);
         m.postScale(f, f);
         m.postTranslate(outW / 2f, outH / 2f);
@@ -222,6 +348,7 @@ public class CropView extends View {
         displayMatrix.postTranslate(-bitmap.getWidth() / 2f, -bitmap.getHeight() / 2f);
         if (state.mirrored) displayMatrix.postScale(-1, 1);
         displayMatrix.postRotate(state.orientation);
+        displayMatrix.postConcat(state.warp().toMatrix());
         displayMatrix.postConcat(state.matrix);
         displayMatrix.postTranslate(cx, cy);
     }

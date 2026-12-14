@@ -199,6 +199,11 @@
                 - CropAreaView.java: Crop overlay with draggable handles
                 - CropRotationWheel.java: Straightening wheel
                 - CropState.java: Crop transform state
+                - Homography.java: Perspective transforms
+                - Perspective.java: The dials, flattening four corners and the real shape of a rectangle
+                - CornersView.java: Four draggable corner dots with a magnifier
+                - LineFinder.java: Finds straight edges in a photo
+                - AutoPerspective.java: Sets the dials from those edges
             - paint/
                 - PaintActivity.java: Draw screen with tools and options
                 - PaintView.java: Vector drawing, entities, undo and redo

@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.5.0] - 2026-12-14
 
 ### Added
+- Perspective correction on the crop screen: vertical, horizontal and shear dials
+- Corners: drag four dots onto a page, sign or painting to flatten it, in about its real proportions
+- Auto: straightens and fixes perspective from the straight lines in the photo
 - A short guided tour of the gallery and the editor, shown the first time you reach each. Replay it from Settings
 - Metadata, in the menu of a photo or a selection: one photo lists everything stored in it, a selection shows how many are original, scrambled or erased, and both have Delete and Scramble
 - A broom or crossed arrows on the thumbnail of an erased or scrambled photo
