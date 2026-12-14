@@ -13,8 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove all metadata and Scramble all metadata, in the menu of a photo or a selection
 - Captions are written into JPEG and PNG photos, so they stay after uninstalling and other apps can read them
 - Android 10 and later offer to keep the app's data when uninstalling
+- Export and import a backup of the edit history and captions from Settings. Original photos are left out unless you tick them
 
 ### Changed
+- Double tap and pinch zoom on the spot you touch, not the middle of the screen
 - Edited photos keep the location they were taken at. A shared edit of one photo still leaves it out
 - The edit history and stored originals are no longer part of Android's cloud backup
 - The app now includes AndroidX ExifInterface and the Kotlin library, both Apache-2.0, and code from EXIF Remove (see THIRD_PARTY.md)

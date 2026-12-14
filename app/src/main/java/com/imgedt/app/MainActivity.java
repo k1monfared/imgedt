@@ -1,5 +1,6 @@
 package com.imgedt.app;
 
+import com.imgedt.editor.Backup;
 import com.imgedt.editor.MetadataTool;
 import com.imgedt.editor.Label;
 import android.content.pm.PackageManager;
@@ -82,6 +83,9 @@ public class MainActivity extends Activity {
     private static final int REQUEST_TOGETHER = 110;
     private static final int REQUEST_LOCATION = 3;
     private static final int REQUEST_MANAGE_MEDIA = 4;
+    private static final int REQUEST_EXPORT = 5;
+    private static final int REQUEST_IMPORT = 6;
+    private static final String PREF_EXPORT_ORIGINALS = "export_originals";
     private static final String STATE_SETTINGS = "settings";
     private static final String PREF_LOCATION_ASKED = "media_location_asked";
     private static final String PREFS = "gallery";
@@ -569,6 +573,8 @@ public class MainActivity extends Activity {
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.VERTICAL);
         items.addView(row);
+        items.addView(settingsRow(R.string.export_backup, R.string.export_backup_about, v -> chooseExport()));
+        items.addView(settingsRow(R.string.import_backup, R.string.import_backup_about, v -> chooseImport()));
         items.addView(SupportSection.create(this));
 
         TextView about = new Label(this);
@@ -583,6 +589,99 @@ public class MainActivity extends Activity {
         page.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         return page;
+    }
+
+    private View settingsRow(int title, int about, View.OnClickListener then) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        TextView name = new Label(this);
+        name.setText(title);
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(16);
+        row.addView(name);
+        TextView text = new Label(this);
+        text.setText(about);
+        text.setTextColor(0xFF9A9A9E);
+        text.setTextSize(13);
+        text.setPadding(0, dp(4), 0, 0);
+        row.addView(text);
+        row.setOnClickListener(then);
+        return row;
+    }
+
+    // --------------------------------------------------------------- backup
+
+    /** Originals are left out unless ticked: they can make the file very large. */
+    private void chooseExport() {
+        final boolean[] originals = {false};
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.export_backup)
+                .setMultiChoiceItems(new String[]{getString(R.string.include_originals)}, originals,
+                        (d, i, on) -> originals[i] = on)
+                .setPositiveButton(R.string.export, (d, w) -> {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putBoolean(PREF_EXPORT_ORIGINALS, originals[0]).apply();
+                    String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                            .format(new java.util.Date());
+                    startForFile(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip")
+                            .putExtra(Intent.EXTRA_TITLE, "imgedt-backup-" + day + ".zip"), REQUEST_EXPORT);
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void chooseImport() {
+        startForFile(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip"), REQUEST_IMPORT);
+    }
+
+    private void startForFile(Intent intent, int request) {
+        try {
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), request);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, R.string.no_file_app, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void exportTo(Uri file) {
+        final android.content.Context app = getApplicationContext();
+        final boolean originals = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(PREF_EXPORT_ORIGINALS, false);
+        Toast.makeText(this, R.string.exporting, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String text;
+            try (java.io.OutputStream out = app.getContentResolver().openOutputStream(file)) {
+                if (out == null) throw new java.io.IOException("No stream");
+                int n = Backup.export(app, out, originals);
+                text = app.getResources().getQuantityString(R.plurals.exported, n, n);
+            } catch (java.io.IOException | RuntimeException e) {
+                text = app.getString(R.string.export_failed);
+            }
+            tellLater(app, text);
+        }, "ImgEdtBackup").start();
+    }
+
+    private void importFrom(Uri file) {
+        final android.content.Context app = getApplicationContext();
+        Toast.makeText(this, R.string.importing, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String text;
+            try (java.io.InputStream in = app.getContentResolver().openInputStream(file)) {
+                if (in == null) throw new java.io.IOException("No stream");
+                Backup.Result r = Backup.restore(app, in);
+                text = app.getString(R.string.imported, r.restored, r.captionsOnly, r.kept, r.missing);
+            } catch (java.io.IOException | RuntimeException e) {
+                text = app.getString(R.string.import_failed);
+            }
+            tellLater(app, text);
+        }, "ImgEdtBackup").start();
+    }
+
+    private void tellLater(android.content.Context app, String text) {
+        runOnUiThread(() -> {
+            Toast.makeText(app, text, Toast.LENGTH_LONG).show();
+            if (!isFinishing()) refreshAfterSave();
+        });
     }
 
     private String versionName() {
@@ -1311,6 +1410,11 @@ public class MainActivity extends Activity {
         consent.onActivityResult(requestCode, resultCode);
         writeAccess.onActivityResult(requestCode, resultCode);
         deleter.onActivityResult(requestCode, resultCode);
+        if ((requestCode == REQUEST_EXPORT || requestCode == REQUEST_IMPORT)
+                && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            if (requestCode == REQUEST_EXPORT) exportTo(data.getData());
+            else importFrom(data.getData());
+        }
         if (requestCode == REQUEST_TOGETHER && resultCode == RESULT_OK && data != null) applyTogether(data);
         if (requestCode != REQUEST_PICK || resultCode != RESULT_OK) return;
         ArrayList<Uri> picked = new ArrayList<>(ShareIntents.picked(data));

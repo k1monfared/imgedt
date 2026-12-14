@@ -1403,9 +1403,22 @@ public class EditorActivity extends Activity {
     private void setUpGestures() {
         final ScaleGestureDetector pinch = new ScaleGestureDetector(this,
                 new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    private float focusX, focusY;
+
+                    @Override
+                    public boolean onScaleBegin(ScaleGestureDetector d) {
+                        focusX = d.getFocusX();
+                        focusY = d.getFocusY();
+                        return true;
+                    }
+
                     @Override
                     public boolean onScale(ScaleGestureDetector d) {
-                        setZoom(zoom * d.getScaleFactor());
+                        setZoom(zoom * d.getScaleFactor(), d.getFocusX(), d.getFocusY());
+                        // Two fingers moving together carry the photo with them.
+                        pan(d.getFocusX() - focusX, d.getFocusY() - focusY);
+                        focusX = d.getFocusX();
+                        focusY = d.getFocusY();
                         return true;
                     }
                 });
@@ -1420,7 +1433,7 @@ public class EditorActivity extends Activity {
             @Override
             public boolean onDoubleTap(MotionEvent e) {
                 if (zoom > 1f) resetZoom();
-                else setZoom(DOUBLE_TAP_ZOOM);
+                else setZoom(DOUBLE_TAP_ZOOM, e.getX(), e.getY());
                 return true;
             }
         });
@@ -1519,8 +1532,14 @@ public class EditorActivity extends Activity {
         if (renderer != null) renderer.setCompareMode(false);
     }
 
-    private void setZoom(float z) {
+    /** Zooms about a point of the preview area, such as where it was tapped. */
+    private void setZoom(float z, float focusX, float focusY) {
+        float from = zoom;
         zoom = Math.max(1f, Math.min(MAX_ZOOM, z));
+        photoFrame.setTranslationX(Zoom.shift(focusX, photoFrame.getLeft() + photoFrame.getWidth() / 2f,
+                photoFrame.getTranslationX(), from, zoom));
+        photoFrame.setTranslationY(Zoom.shift(focusY, photoFrame.getTop() + photoFrame.getHeight() / 2f,
+                photoFrame.getTranslationY(), from, zoom));
         photoFrame.setScaleX(zoom);
         photoFrame.setScaleY(zoom);
         pan(0, 0);

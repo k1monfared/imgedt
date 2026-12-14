@@ -387,6 +387,37 @@ public final class PhotoHistory {
         if (h != null) store(context, uri, h.withoutCaptions());
     }
 
+    /**
+     * Gives a photo a history read from a backup: {@code from} holds its layer files
+     * and, if the backup has it, the original.
+     *
+     * @param written the fingerprint of the photo as it is now
+     * @param saved   the step whose pixels it holds
+     */
+    static synchronized void install(Context context, Uri uri, long[] written, EditStep saved,
+                                     boolean copyOnly, EditHistory history, File from) throws IOException {
+        File d = folder(context, uri);
+        File[] files = from.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.getName().equals(ORIGINAL) && !f.getName().startsWith("layer-")) continue;
+                try (InputStream in = new FileInputStream(f);
+                     FileOutputStream out = new FileOutputStream(new File(d, f.getName()))) {
+                    copy(in, out);
+                    sync(out);
+                }
+            }
+        }
+        Meta m = new Meta();
+        m.uri = uri;
+        m.written = written;
+        m.saved = saved;
+        m.copyOnly = copyOnly;
+        writeMeta(context, m);
+        store(context, uri, history);
+        mark(new File(d, EDITED), !saved.samePixels(untouched("")));
+    }
+
     /** Hands a history over to another photo, such as the copy its edits went into. */
     static synchronized void move(Context context, Uri from, Uri to) throws IOException {
         File source = dir(context, from);

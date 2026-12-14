@@ -73,7 +73,6 @@
 - Current Focus
     - Active Tasks:
         - [] Test 0.5.0 on physical devices
-        - [] Decide what an exported backup holds
         - [] Skin smoothing
         - [] Blur brush
     - Blockers:
@@ -88,7 +87,7 @@
 
         - 2026-12-13: 0.4.0: Browse, Albums and All photos views, edit together, support links, F-Droid metadata and a new web page
         - 2026-12-13: Filter shaders and straightening wheel written anew
-        - 2026-12-14: 0.5.0: captions written into photos, location kept, remove or scramble metadata, keep data on uninstall
+        - 2026-12-14: 0.5.0: captions written into photos, location kept, remove or scramble metadata, keep data on uninstall, export and import backup, zoom where touched
 
 - Notes
     - License: GPL v3

@@ -80,6 +80,7 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - The original and every step are kept in the app, so Undo and Redo work at any later time and Original brings the untouched photo back
 - Save a copy makes a new photo named after the original with -e1, -e2 and so on. Types that can't be rewritten, such as HEIC, photos shared from other apps, and a refused save all go into a copy
 - A caption for each photo, written into JPEG and PNG files so it stays after uninstalling and other apps can read it. WebP captions stay in the app. Uninstalling loses the undo history and stored originals unless you choose to keep the app's data (Android 10 and later)
+- Export backup and Import backup in Settings. The backup holds the edit history and captions, plus the original photos if you tick them. Photos are matched by their exact contents, and no photo is changed. Without originals, edits can be redone on the unedited photo. An already edited photo gets its caption only
 - Remove all metadata, or scramble it with a random place, date and camera, on one photo or a selection
 - Delete photos (Android 11 and later move them to the trash)
 - Swipe left or right for the next photo, swipe down to close, pinch or double tap to zoom, hold to see the original, tap to hide the controls

@@ -81,4 +81,20 @@
     </plurals>
     <string name="remove_metadata">Remove all metadata</string>
     <string name="scramble_metadata">Scramble all metadata</string>
+    <string name="export_backup">Export backup</string>
+    <string name="export_backup_about">Edit history and captions, as one file you keep</string>
+    <string name="include_originals">Include original photos (much larger)</string>
+    <string name="export">Export</string>
+    <string name="exporting">Writing the backup</string>
+    <plurals name="exported">
+        <item quantity="one">Backed up %d photo</item>
+        <item quantity="other">Backed up %d photos</item>
+    </plurals>
+    <string name="export_failed">Couldn\'t write the backup</string>
+    <string name="import_backup">Import backup</string>
+    <string name="import_backup_about">Puts back history and captions. No photo is changed</string>
+    <string name="importing">Reading the backup</string>
+    <string name="imported">History restored: %1$d. Caption only: %2$d. Already there: %3$d. Photo not found: %4$d</string>
+    <string name="import_failed">Couldn\'t read this backup</string>
+    <string name="no_file_app">No app found to choose a file with</string>
 </resources>
