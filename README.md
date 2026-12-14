@@ -4,7 +4,7 @@
 
 [Website](https://k1monfared.github.io/imgedt/) | [Documentation](https://k1monfared.github.io/imgedt/wiki/) | [Download APK](https://github.com/k1monfared/imgedt/releases/latest) | [Changelog](CHANGELOG.md)
 
-**Status**: Beta | **Version**: 0.4.0 | **License**: GPL v3 | **Min Android**: 5.0+
+**Status**: Beta | **Version**: 0.5.0 | **License**: GPL v3 | **Min Android**: 5.0+
 
 ---
 
@@ -19,7 +19,7 @@ The project has two goals:
 
 ---
 
-## Features (v0.4.0)
+## Features (v0.5.0)
 
 ### Tune (GPU-accelerated)
 
@@ -79,7 +79,7 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Tap a photo to edit it; a pencil mark shows the photos you've edited
 - Long press a photo to start picking, then tap circles or slide across several. Share them, save copies or delete them. In the editor, drag the picked thumbnails to reorder them
 - A short guided tour of the gallery the first time you see your photos, and of the editor the first time you open one. Skip it, or replay it from Settings
-- A Settings tab, for turning on Android's "Media management" so saving and deleting do not ask each time
+- A Settings tab: About (version, source code, report an issue), "Media management" so saving and deleting do not ask each time, backup, the tour, and Support
 - Edits save by themselves when you leave a photo. There is no Save button (JPEG quality 95, PNG and WebP keep their type). Edited files keep the date taken, camera and location. A shared edit of one photo leaves the location out
 - The original and every step are kept in the app, so Undo and Redo work at any later time and Original brings the untouched photo back
 - Save a copy makes a new photo named after the original with -e1, -e2 and so on. Types that can't be rewritten, such as HEIC, photos shared from other apps, and a refused save all go into a copy
@@ -170,6 +170,7 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 
 ### Near Term
 - Test on more physical devices
+- F-Droid submission
 - Skin smoothing (multi-pass high-pass filter with mask)
 - Blur brush
 
@@ -177,7 +178,6 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 
 ### Long Term
 - Package editor module as standalone AAR for library distribution
-- F-Droid submission
 - Video frame editing
 
 ---
@@ -199,7 +199,7 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 ### Releases
 
-APKs are published on [GitHub Releases](https://github.com/k1monfared/imgedt/releases). GitHub Actions automatically builds and publishes an APK when a version tag (`v*`) is pushed.
+APKs are published on [GitHub Releases](https://github.com/k1monfared/imgedt/releases). `bash scripts/publish.sh` tags the version in `app/build.gradle`, and GitHub Actions then builds, signs and publishes the APK with that version's notes from the changelog.
 
 For automatic updates on your device, use [Obtainium](https://github.com/ImranR98/Obtainium) pointed at this repository.
 
@@ -274,6 +274,9 @@ imgedt/
 │       ├── RadioDot.java               # Round radio button
 │       ├── EditSession.java            # The photo and drawing layer shared by the screens
 │       ├── ImageUtils.java             # Decoding, EXIF orientation, saving
+│       ├── Backup.java                 # Export and import of history and captions
+│       ├── MetadataDialog.java         # See, delete or scramble metadata
+│       ├── tour/                       # The guided tour
 │       ├── ShareProvider.java          # Shares the edited photo with other apps
 │       ├── ShareIntents.java           # Builds and reads share intents for one or several photos
 │       ├── CurvesView.java             # Curves editor, drawn over the photo
@@ -289,7 +292,7 @@ imgedt/
 │       │   ├── CropActivity.java       # Crop screen with ratios and controls
 │       │   ├── CropView.java           # Image pan/zoom/rotate gestures, full-size crop
 │       │   ├── CropAreaView.java       # Crop overlay with draggable handles
-│       │   ├── CropRotationWheel.java  # Straightening wheel
+│       │   ├── CropRotationWheel.java  # Rotate and perspective wheel
 │       │   ├── CropState.java          # Transform state
 │       │   ├── Homography.java         # 3 by 3 perspective transforms
 │       │   ├── Perspective.java        # Dials, four corners and real proportions
@@ -304,8 +307,14 @@ imgedt/
 │           ├── OverlayPainter.java     # Draws ops on a canvas
 │           ├── ColorPicker.java        # Palette and custom color dialog
 │           └── StickerPicker.java      # Emoji sticker dialog
+├── k1pp/                               # About and Support sections shared with the author's other apps
+├── fastlane/                           # Store texts and screenshots for F-Droid
+├── fdroid/                             # F-Droid build recipe
+├── scripts/                            # Publishing, wiki build, tests
 ├── docs/
-│   └── index.html                      # GitHub Pages site
+│   ├── index.html                      # GitHub Pages site
+│   ├── wiki-src/                       # Documentation text, in loglog
+│   └── wiki/                           # Built documentation pages
 ├── .github/workflows/
 │   ├── build.yml                       # CI: build, tests and emulator tests on every push
 │   └── release.yml                     # CD: APK release on version tag

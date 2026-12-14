@@ -1,4 +1,5 @@
 * Fix perspective: dials, four corners or Auto
+* Reset one crop tool, or all
 * A guided tour, replayable from Settings
 * Captions are saved into the photo (JPEG, PNG)
 * Edited photos keep their location; a shared edit leaves it out

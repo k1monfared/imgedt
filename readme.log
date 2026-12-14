@@ -1,5 +1,5 @@
 - ImgEdt
-    - status: Beta | mode: Claude Code | updated: 2026-12-13 | version: 0.2.0
+    - status: Beta | mode: Claude Code | updated: 2026-12-14 | version: 0.5.0
     - website: https://k1monfared.github.io/imgedt/
     - An open source, GPU-accelerated photo editor for Android
 
@@ -36,76 +36,88 @@
         - The layer travels with the photo through crop and is composited after the filters
     - Runtime dependencies: AndroidX ExifInterface and the Kotlin library (Apache-2.0), plus code from EXIF Remove (GPL-3.0-or-later)
 
-- Features (v0.2.0)
-    - The editor covers adjusting, blurring, curves, cropping and drawing
-    - Tune (GPU-accelerated):
-        - [x] Enhance: histogram-based local contrast baked into the tone lookup texture
-        - [x] Exposure: gamma curve power function
-        - [x] Contrast: center-relative linear scaling
-        - [x] Saturation: luminance-weighted desaturation mix
-        - [x] Warmth: YUV color shift with luma-dependent curve
-        - [x] Fade: polynomial curve that lifts blacks
-        - [x] Highlights: power curve on bright tones with white target interpolation
-        - [x] Shadows: power curve on dark tones with black target interpolation
-        - [x] Vignette: radial distance with sigmoid falloff
-        - [x] Grain: 3D Perlin noise with luma-dependent density
-        - [x] Sharpen: Laplacian edge enhancement (separate pass)
-        - [x] Tint: eight colors for shadows and highlights, as rows at the end of the list
-        - [x] Curves: five-point curves for all channels and for red, green and blue
-        - [x] Blur: radial or linear with drag, pinch and twist handles
-        - [x] Hold the photo to compare with the original
-    - Crop and Rotate:
-        - [x] 13 aspect ratios (Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16)
-        - [x] Rotate wheel (-90 to +90 degrees) with mirror and 90-degree turns beside it
-        - [x] Flip left to right and top to bottom
-        - [x] Expand mode toggle (allow black areas vs. zoom to fill)
-        - [x] Pinch-to-zoom and pan
-        - [x] Full reset
-        - [x] Crops from the full-resolution photo (up to 4096 px)
-    - Draw:
-        - [x] Pen, arrow, marker, neon and eraser brushes
-        - [x] Rectangle, ellipse, star and arrow shapes, outlined or filled
-        - [x] Text with four styles, four fonts and three alignments
-        - [x] Emoji stickers
-        - [x] Move, resize, turn, mirror and delete shapes, text and stickers until Done
-        - [x] Handles and two fingers to resize and turn text; separate clear-drawings and delete-texts icons
-        - [x] 14-color palette and custom color picker
-        - [x] Unlimited undo and redo; drawings stay editable when Draw opens again (until a crop)
-        - [x] Drawings on their own layer, never recolored by adjustments
-    - App:
-        - [x] Gallery by date taken: Browse (folders), Albums or All photos; pinch for 2 to 6 across
-        - [x] Select whole albums or folders, up to 1000 photos
-        - [x] Edit several photos together, with undo and redo
-        - [x] Drag picked thumbnails to reorder
-        - [x] Move picked photos to a folder or new album
-        - [x] Copy a photo's adjustments and paste them onto one or many, with undo and redo
-        - [x] Tap a photo to edit it; pencil mark on edited photos
-        - [x] Long press starts picking, then circles pick several, by tap or slide; share, copy or delete them
-        - [x] Settings tab: "Media management", also suggested on first run, first save and first delete
-        - [x] Review screen for several photos: edit each, remove, share all, save edited ones
-        - [x] Receives one or several photos from other apps (Share, Edit, Open with)
-        - [x] System photo picker as a no-permission fallback
-        - [x] Photo access only for the gallery grid, asked once; works without it
-        - [x] Edits save by themselves; the original and every step are kept, so undo and redo work at any later time
-        - [x] Swipe left or right in the editor to go to the next or previous photo
-        - [x] Date handle on the gallery's right edge for fast scrolling by month
-        - [x] Saving asks once: Media management on Android 12+, storage access on Android 10 (Android 11 asks per photo)
-        - [x] Share the edited photo
-        - [x] Captions, save a copy, delete, zoom, swipe down to close
-        - [x] No network permission
-    - Not included yet:
-        - [] Skin smoothing and blur brush
+- Features (v0.5.0)
+    - Tune (GPU-accelerated)
+        - Changes appear instantly as you drag. Hold the photo to compare with the original.
+        - Enhance: Histogram-based local contrast (CDT) baked into the tone lookup texture
+        - Exposure: Gamma curve power function
+        - Contrast: Center-relative linear scaling
+        - Saturation: Luminance-weighted desaturation mix
+        - Warmth: YUV color shift with luma-dependent curve
+        - Fade: Polynomial curve that lifts blacks
+        - Highlights: Power curve on bright tones with white target interpolation
+        - Shadows: Power curve on dark tones with black target interpolation
+        - Vignette: Radial distance with sigmoid falloff
+        - Grain: 3D Perlin noise with luma-dependent density
+        - Sharpen: Laplacian edge enhancement (separate pass)
+        - **Tint**: Eight colors each for shadows and highlights, as the last two rows of the list
+        - **Curves**: five-point curves for all channels together and for red, green and blue, drawn over the photo
+        - **Blur**: radial or linear, placed by dragging, sized by pinching, linear band turned by twisting
+        - The Adjust, Blur and Curves icons above the list switch between the three; the sliders drag only from their knob, and a cut-off row, a fade and a scroll bar show that the list goes on
+    - Crop and Rotate
+        - Perspective: vertical, horizontal and shear dials beside rotate, zooming in so no empty corners show
+        - Corners: drag four dots onto a page, sign or painting to flatten it, in about its real proportions (after Zhang and He, "Whiteboard scanning and image enhancement")
+        - Auto: sets rotate, vertical and horizontal from the straight lines in the photo (a small line finder after the LSD method, written for this app, no added libraries)
+        - 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
+        - Rotate wheel from -90 to +90 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
+        - Expand mode: allow black areas when rotating, or zoom to fill the frame
+        - Pinch-to-zoom and pan
+        - Reset each tool by itself, or all at once, with a button for each. Tools in effect are shown in blue
+        - Crops are made from the full-resolution photo (up to 4096 px on the long side)
+    - Draw
+        - Brushes: pen, arrow, marker, neon and eraser
+        - Shapes: rectangle, ellipse, star and arrow, outlined or filled
+        - Text with four styles (plain, outline, frame, soft frame), four fonts and three alignments
+        - Emoji stickers
+        - Shapes, text and stickers can be moved, resized, turned, mirrored and deleted until you press Done. Text and stickers have two handles, and two fingers also resize and turn them
+        - Tap selected text to edit it. Separate icons clear all drawings or delete all texts
+        - 14-color palette plus a custom color picker; the circle in the tool row and the brush icon show the color in use
+        - Size set with a wedge slider on the left edge, with a preview dot while you drag
+        - Unlimited undo and redo, and everything drawn stays editable when you open Draw again (until a crop)
+        - Drawings sit on their own layer above the photo, so adjustments never recolor them
+    - App
+        - Gallery of your photos by date taken, in three views: Browse (folders), Albums side by side, or All photos. Pinch to show 2 to 6 across
+        - Select whole albums, then edit, move, delete or share their photos
+        - Edit together: adjust several picked photos at once, previewing each, with undo and redo
+        - Move picked photos to a folder or a new album. These are real folders under Pictures, so other apps see them too
+        - Copy a photo's adjustments, tints, blur and curves, and paste them onto one photo from the editor or onto many from the gallery, with undo and redo. Crop and drawings are not copied
+        - Tap a photo to edit it; a pencil mark shows the photos you've edited
+        - Long press a photo to start picking, then tap circles or slide across several. Share them, save copies or delete them. In the editor, drag the picked thumbnails to reorder them
+        - A short guided tour of the gallery the first time you see your photos, and of the editor the first time you open one. Skip it, or replay it from Settings
+        - A Settings tab: About (version, source code, report an issue), "Media management" so saving and deleting do not ask each time, backup, the tour, and Support
+        - Edits save by themselves when you leave a photo. There is no Save button (JPEG quality 95, PNG and WebP keep their type). Edited files keep the date taken, camera and location. A shared edit of one photo leaves the location out
+        - The original and every step are kept in the app, so Undo and Redo work at any later time and Original brings the untouched photo back
+        - Save a copy makes a new photo named after the original with -e1, -e2 and so on. Types that can't be rewritten, such as HEIC, photos shared from other apps, and a refused save all go into a copy
+        - A caption for each photo, written into JPEG and PNG files so it stays after uninstalling and other apps can read it. WebP captions stay in the app. Uninstalling loses the undo history and stored originals unless you choose to keep the app's data (Android 10 and later)
+        - Export backup and Import backup in Settings. The backup holds the edit history and captions, plus the original photos if you tick them. Photos are matched by their exact contents, and no photo is changed. Without originals, edits can be redone on the unedited photo. An already edited photo gets its caption only
+        - Metadata, in the three dot menu: for one photo a window lists everything stored in it, with Delete and Scramble (a random place, date and camera) at the top. For a selection it shows the two buttons and how many photos are original, scrambled or erased
+        - Thumbnails show a broom at the top left for erased metadata and crossed arrows for scrambled. The app keeps this note itself: it is lost if the app and its data are removed, and it is not part of the exported backup
+        - Delete photos (Android 11 and later move them to the trash)
+        - Swipe left or right for the next photo, swipe down to close, pinch or double tap to zoom, hold to see the original, tap to hide the controls
+        - Drag the date handle on the right edge to jump through the gallery by month
+        - Receives one or several photos shared from other apps (Share, Edit, Open with)
+        - Without photo access, "Choose photos" opens the system photo picker, which needs no permission
+        - No network permission, no ads, no tracking
+        - Few libraries, all FOSS: AndroidX ExifInterface, metadata-extractor, the Kotlin library and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
+    - Not included yet
+        - Skin smoothing and the blur brush
+    - Permissions
+        - `READ_MEDIA_IMAGES` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 12 and earlier): Only to show the gallery grid on the home screen: Asked once on first launch; the app works without it
+        - `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+): Lets you allow only some photos instead of all of them: Same prompt as above
+        - `ACCESS_MEDIA_LOCATION` (Android 10+): Keeping the location in the stored original, and saving without a question when Media management is on: With photo access; Android shows no extra prompt on recent versions
+        - `WRITE_EXTERNAL_STORAGE` (Android 10 and earlier): Saving an edit over the photo, or as a copy in Pictures/ImgEdt: Once, the first time you save
+        - `MANAGE_MEDIA` "Media management" (Android 12+): Saving over and deleting photos without Android asking about each one: Suggested on the first run, the first save and the first delete, once each, and available in the Settings tab. You turn it on in Android's settings, and without it Android asks per photo
+        - If you say no, "Choose photos" opens the system photo picker and photos shared from other apps still open, because both come with their own one-time access.
 
 - Roadmap
     - Near term:
         - [] Test on more physical devices
+        - [] F-Droid submission
         - [] Skin smoothing (multi-pass high-pass filter with mask)
         - [] Blur brush
     - Medium term:
     - Long term:
         - [] Package editor module as standalone AAR for library distribution
-        - [] F-Droid submission
-        - [] Release signing with dedicated keystore
         - [] Video frame editing
 
 - Building
@@ -122,7 +134,7 @@
 
 - Releases
     - APKs are published on GitHub Releases: https://github.com/k1monfared/imgedt/releases
-    - CI/CD: GitHub Actions automatically builds and publishes an APK when a version tag (v*) is pushed
+    - bash scripts/publish.sh tags the version, and GitHub Actions builds, signs and publishes the APK with that version's changelog
     - Versioning: Semantic versioning for versionName, monotonically increasing versionCode
     - Changelog: CHANGELOG.md follows the Keep a Changelog format
     - For automatic updates on your device, use Obtainium (https://github.com/ImranR98/Obtainium) pointed at this repo

@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - A new icon: the I inside the corners of a crop frame
+- Settings starts with About (version, source code, report an issue) and ends with Support, the same in all of the author's apps
 - A rule of thirds grid on the crop screen, with finer ninths while rotating
 - The separate "Aa" button is gone from the editor. Text is under Draw
 - Draw opens with nothing selected, so you pick Draw, Sticker or Text first
