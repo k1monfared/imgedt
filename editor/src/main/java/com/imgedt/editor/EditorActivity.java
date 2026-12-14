@@ -81,12 +81,12 @@ public class EditorActivity extends Activity {
     private static final float MAX_ZOOM = 5f;
     private static final float DOUBLE_TAP_ZOOM = 2.5f;
 
-    // three tune modes, in the order of its icons.
+    // The three tune modes, in the order of their icons.
     private static final int PANEL_TOOLS = 0;
     private static final int PANEL_BLUR = 1;
     private static final int PANEL_CURVES = 2;
 
-    // Slider rows, in order. Indices into getToolValue/setToolValue.
+    // Slider rows, in the order shown. Indices into getToolValue/setToolValue.
     private static final String[] TOOL_NAMES = {
             "Enhance", "Exposure", "Contrast", "Saturation", "Warmth", "Fade",
             "Highlights", "Shadows", "Vignette", "Grain", "Sharpen"};
@@ -463,7 +463,7 @@ public class EditorActivity extends Activity {
         return field;
     }
 
-    /** rounded bar of tools: crop, text and stickers, draw, adjust. */
+    /** The rounded bar of tools: crop, text and stickers, draw, adjust. */
     private View buildToolBubble() {
         LinearLayout bubble = new LinearLayout(this);
         bubble.setGravity(Gravity.CENTER);
@@ -515,7 +515,7 @@ public class EditorActivity extends Activity {
     // ------------------------------------------------------ tune panels
 
     private View buildPanelTabs() {
-        // tune, blur and curves icons, side by side in the middle.
+        // The tune, blur and curves icons, side by side in the middle.
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);
         int[] icons = {R.drawable.ic_tab_tune, R.drawable.ic_mode_blur, R.drawable.ic_mode_curves};
@@ -550,7 +550,7 @@ public class EditorActivity extends Activity {
             panelTabs[i].setColorFilter(i == index ? Ui.ACCENT : Color.WHITE, PorterDuff.Mode.SRC_IN);
         }
         blurControl.setActive(index == PANEL_BLUR);
-        // As in the original, the curve is drawn over the photo itself.
+        // The curve is drawn over the photo itself.
         if (curvesView != null) curvesView.setVisibility(index == PANEL_CURVES ? View.VISIBLE : View.GONE);
     }
 
@@ -579,7 +579,7 @@ public class EditorActivity extends Activity {
             list.addView(row, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        // the original ends the list with the two tint rows; its tint strength is fixed at half.
+        // The list ends with the two tint rows; the tint strength is fixed at half.
         shadowTintRow = new TintToolRow(this, "Tint shadows", FilterParams.SHADOW_TINTS,
                 params.shadowsTintColor, color -> {
                     params.shadowsTintColor = color;
@@ -632,7 +632,7 @@ public class EditorActivity extends Activity {
 
     private View buildCurvesPanel() {
         // The curve itself sits over the photo; the panel only picks the channel,
-        // with colored radio buttons.
+        // with a colored radio button each.
         if (curvesView != null) photoFrame.removeView(curvesView);
         curvesView = new CurvesView(this);
         curvesView.setVisibility(View.GONE);
@@ -679,7 +679,7 @@ public class EditorActivity extends Activity {
         return box;
     }
 
-    // channel colors: white, red, green, blue.
+    // Channel colors: white, red, green, blue.
     private static final int[] CURVE_COLORS = {Color.WHITE, 0xFFE64D4D, 0xFF5ABB5F, 0xFF3DADEE};
 
     private void selectCurve(int index) {
@@ -691,7 +691,7 @@ public class EditorActivity extends Activity {
     }
 
     private View buildBlurPanel() {
-        // three blur choices, each an icon over its name.
+        // Three blur choices, each an icon over its name.
         FrameLayout box = new FrameLayout(this);
         LinearLayout row = new LinearLayout(this);
         String[] names = {"Off", "Radial", "Linear"};

@@ -85,7 +85,7 @@ public class CropActivity extends Activity {
         bottomLp.gravity = Gravity.BOTTOM;
         root.addView(bottomPanel, bottomLp);
 
-        // layout: mirror at the left of the wheel, rotate at the right.
+        // Flips at the left of the wheel, rotate at the right.
         FrameLayout wheelRow = new FrameLayout(this);
         rotationWheel = new CropRotationWheel(this);
         rotationWheel.setListener(new CropRotationWheel.Listener() {
@@ -244,7 +244,7 @@ public class CropActivity extends Activity {
         refreshWheelButtons();
     }
 
-    /** As in the original, mirror and rotate turn blue while they are in effect. */
+    /** Flip and rotate turn blue while they are in effect. */
     private void refreshWheelButtons() {
         CropState s = cropView.getState();
         Ui.tint(mirrorBtn, s != null && s.flippedH);

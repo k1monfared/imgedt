@@ -125,4 +125,106 @@ public class FilterRendererTest {
         assertTrue("overlay should cover the photo, was " + Integer.toHexString(c),
                 Color.red(c) > 240 && Color.green(c) > 240 && Color.blue(c) > 240);
     }
+
+    // --- what each adjustment does, on flat colours ---
+
+    /** The middle and corner pixels of a flat photo after the settings. */
+    private static int[] rendered(FilterParams params, int color) {
+        FilterRenderer renderer = FilterRenderer.offscreen(params, 64, 48);
+        Bitmap flat = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
+        flat.eraseColor(color);
+        renderer.setSourceBitmap(flat);
+        renderer.start();
+        Bitmap out = renderer.renderToBitmap();
+        renderer.release();
+        assertNotNull(out);
+        return new int[]{out.getPixel(32, 24), out.getPixel(1, 1)};
+    }
+
+    private static final int SOMETHING = Color.rgb(150, 100, 60);
+    private static final int DARK = Color.rgb(50, 50, 50);
+    private static final int LIGHT = Color.rgb(200, 200, 200);
+
+    @Test
+    public void untouchedSettingsLeaveThePhotoAlone() {
+        int[] out = rendered(new FilterParams(), SOMETHING);
+        assertEquals(150, Color.red(out[0]), 2);
+        assertEquals(100, Color.green(out[0]), 2);
+        assertEquals(60, Color.blue(out[0]), 2);
+        assertEquals("no vignette", out[0], out[1]);
+    }
+
+    @Test
+    public void eachSliderPushesTheWayItsNameSays() {
+        FilterParams p = new FilterParams();
+        p.exposureValue = 50;
+        assertTrue(Color.red(rendered(p, SOMETHING)[0]) > 190);
+
+        p = new FilterParams();
+        p.contrastValue = 100;
+        assertTrue(Color.red(rendered(p, LIGHT)[0]) > 215);
+        assertTrue(Color.red(rendered(p, DARK)[0]) < 35);
+
+        p = new FilterParams();
+        p.saturationValue = -100;
+        int gray = rendered(p, SOMETHING)[0];
+        assertEquals(Color.red(gray), Color.blue(gray), 2);
+
+        p = new FilterParams();
+        p.warmthValue = 100;
+        int warm = rendered(p, SOMETHING)[0];
+        assertTrue(Color.red(warm) > 165 && Color.blue(warm) < 45);
+
+        p = new FilterParams();
+        p.shadowsValue = 100;
+        assertTrue(Color.red(rendered(p, DARK)[0]) > 80);
+        assertEquals("light parts barely move", 200, Color.red(rendered(p, LIGHT)[0]), 5);
+
+        p = new FilterParams();
+        p.highlightsValue = -100;
+        assertTrue(Color.red(rendered(p, LIGHT)[0]) < 175);
+        assertEquals("dark parts barely move", 50, Color.red(rendered(p, DARK)[0]), 5);
+
+        p = new FilterParams();
+        p.fadeValue = 100;
+        assertTrue("black is lifted", Color.red(rendered(p, Color.BLACK)[0]) > 30);
+
+        p = new FilterParams();
+        p.vignetteValue = 100;
+        int[] v = rendered(p, LIGHT);
+        assertEquals(200, Color.red(v[0]), 3);
+        assertTrue("corners darken", Color.red(v[1]) < 90);
+    }
+
+    @Test
+    public void tintsColourTheirOwnEnd() {
+        FilterParams p = new FilterParams();
+        p.shadowsTintColor = Color.BLUE;
+        int dark = rendered(p, DARK)[0];
+        assertTrue(Color.blue(dark) > Color.red(dark) + 40);
+
+        p = new FilterParams();
+        p.highlightsTintColor = Color.RED;
+        int light = rendered(p, LIGHT)[0];
+        assertTrue(Color.red(light) > Color.blue(light) + 40);
+    }
+
+    @Test
+    public void aRadialBlurKeepsTheMiddleAndSoftensTheEdge() {
+        FilterParams p = new FilterParams();
+        p.blurType = FilterParams.BLUR_RADIAL;
+        FilterRenderer renderer = FilterRenderer.offscreen(p, 64, 48);
+        Bitmap stripes = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
+        for (int x = 0; x < 64; x++) {
+            for (int y = 0; y < 48; y++) stripes.setPixel(x, y, x / 2 % 2 == 0 ? Color.BLACK : Color.WHITE);
+        }
+        renderer.setSourceBitmap(stripes);
+        renderer.start();
+        Bitmap out = renderer.renderToBitmap();
+        renderer.release();
+        int middle = Math.abs(Color.red(out.getPixel(32, 24)) - Color.red(out.getPixel(34, 24)));
+        int edge = Math.abs(Color.red(out.getPixel(4, 2)) - Color.red(out.getPixel(6, 2)));
+        assertTrue("middle stays crisp: " + middle, middle > 200);
+        assertTrue("edge is soft: " + edge, edge < 120);
+    }
 }

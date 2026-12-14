@@ -1,17 +1,16 @@
-- ImgEdt design: history, selection, captions, delete and the original parity (2026-12-13, approved)
+- ImgEdt design: history, selection, captions, delete and gestures (2026-12-13, approved)
     - Why
-        - Editing photos should feel like the original: pick, edit, caption, share, with nothing to save by hand
+        - Editing photos should feel quick: pick, edit, caption, share, with nothing to save by hand
         - Every change can be undone and redone, at any later time
         - ImgEdt also manages the photos to some extent: copy and delete
     - Goals
         - Full edit history per photo, with undo and redo
         - No Save button and no save prompt
-        - selection circles, edit bubble and captions
+        - Numbered selection circles, edit bubble and captions
         - Save a copy and delete
-        - The the original gestures that ImgEdt lacks
+        - The gestures that ImgEdt lacks
     - Not goals
         - Sending, chats, timers, send quality, video and masks
-        - Copying code: its app was read only to learn how it behaves
     - Approaches to history
         - A, a list of states (chosen)
             - Each step records the settings, plus the crop or drawing when that changed

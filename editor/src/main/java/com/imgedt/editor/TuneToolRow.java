@@ -16,8 +16,7 @@ import android.widget.TextView;
 /**
  * A single adjustment row in the Tune panel. Shows the tool name on the left
  * (crossfading to the current value while the slider is being dragged) and
- * a slider on the right. Follows the layout and animation pattern from
- * PhotoEditToolCell.
+ * a slider on the right.
  */
 public class TuneToolRow extends FrameLayout {
 
@@ -64,7 +63,7 @@ public class TuneToolRow extends FrameLayout {
         valueLp.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
         addView(valueTextView, valueLp);
 
-        // Slider (right zone, 96dp left margin, 24dp right margin), seek bar
+        // Slider (right zone, 96dp left margin, 24dp right margin)
         slider = new ToolSlider(context);
         if (centered) {
             slider.setRange(-100, 100, true);

@@ -2,8 +2,8 @@
     - Last Updated: 2026-12-13
     - Development Mode: Claude Code
     - Stage: Beta
-    - Version: 0.3.0
-    - Next Milestone: Test 0.3.0 on physical devices, then skin smoothing and blur brush
+    - Version: 0.4.0
+    - Next Milestone: Publish 0.4.0 and submit it to F-Droid
 
 - Development Stages
     - [x] Initial Setup
@@ -16,7 +16,7 @@
         - Goal: Validate core concept and technology choices
         - Success criteria:
             - [x] OpenGL ES 2.0 filter pipeline working
-            - [x] the original GLSL shaders ported
+            - [x] GLSL filter shaders
             - [x] APK builds successfully
     - [x] Minimum Viable Product (MVP)
         - Goal: First usable version with core features
@@ -26,7 +26,7 @@
             - [x] Freehand drawing with color/size/undo
             - [x] Fix rendering and saving issues
     - [] Beta Release
-        - Goal: Feature-complete for the the original photo editor scope
+        - Goal: A complete photo editor and gallery for everyday use
         - Done in 0.2.0:
             - [x] Enhance, tint, curves (RGB and per channel)
             - [x] Radial and linear blur
@@ -69,11 +69,10 @@
         - Filter pipeline: sharpen, tools (with tone lookup texture), optional blur, composite with drawing layer
         - Crop: Canvas-based with CropAreaView overlay and CropView for pan/zoom; crops the full-size photo
         - Paint: vector DrawOps drawn at full resolution on Done
-        - Shader algorithms ported from the original (GPL v2 or later)
 
 - Current Focus
     - Active Tasks:
-        - [] Test 0.2.0 on physical devices
+        - [] Test 0.4.0 on physical devices
         - [] Skin smoothing
         - [] Blur brush
     - Blockers:
@@ -83,12 +82,14 @@
         - 2026-04-01: Crop/rotate and paint/draw features added
         - 2026-04-01: APK builds successfully (7.2 MB)
         - 2026-12-12: 0.2.0: tools, curves, blur, shapes, text, stickers; runtime libraries removed
-        - 2026-12-13: Editing first: saves over the original with history; layout for the editor, crop and draw screens
+        - 2026-12-13: Editing first: saves over the original with history; a new layout for the editor, crop and draw screens
         - 2026-12-13: Swipe between photos in the editor, date handle in the gallery, one-time save permission, Browse button removed
 
+        - 2026-12-13: 0.4.0: Browse, Albums and All photos views, edit together, support links, F-Droid metadata and a new web page
+        - 2026-12-13: Filter shaders and straightening wheel written anew
+
 - Notes
-    - the original reference repo at reference/ (not committed)
-    - License: GPL v3 (code is GPL v2 or later)
+    - License: GPL v3
     - Use loglog format for all documentation
     - Update "Last Updated" date when making changes
     - Run /home/k1/public/update_project_status.sh after updates

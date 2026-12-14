@@ -10,9 +10,9 @@ import android.view.View;
 import com.imgedt.editor.Ui;
 
 /**
- * Brush size chooser on the left edge of the Draw screen, like the original's: a wedge
- * that is thin at the bottom and wide at the top, with a thumb that slides along it.
- * While it is dragged, a dot of the brush's real size and color shows beside it.
+ * Brush size chooser on the left edge of the Draw screen: a wedge that is thin at
+ * the bottom and wide at the top, with a thumb that slides along it. While it is
+ * dragged, a dot of the brush's real size and color shows beside it.
  *
  * Only the wedge takes touches; the rest of the view lets them through to the photo.
  */

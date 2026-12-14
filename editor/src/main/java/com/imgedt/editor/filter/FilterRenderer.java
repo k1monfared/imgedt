@@ -340,7 +340,7 @@ public class FilterRenderer {
     private void initShaders() {
         simpleProgram = createProgram(FilterShaders.SIMPLE_VERTEX, FilterShaders.SIMPLE_FRAGMENT);
         toolsProgram = createProgram(FilterShaders.SIMPLE_VERTEX, FilterShaders.TOOLS_FRAGMENT);
-        sharpenProgram = createProgram(FilterShaders.SHARPEN_VERTEX, FilterShaders.SHARPEN_FRAGMENT);
+        sharpenProgram = createProgram(FilterShaders.SIMPLE_VERTEX, FilterShaders.SHARPEN_FRAGMENT);
         blurProgram = createProgram(FilterShaders.SIMPLE_VERTEX, FilterShaders.GAUSSIAN_BLUR_FRAGMENT);
         blurMixProgram = createProgram(FilterShaders.SIMPLE_VERTEX, FilterShaders.BLUR_MIX_FRAGMENT);
         compositeProgram = createProgram(FilterShaders.SIMPLE_VERTEX, FilterShaders.COMPOSITE_FRAGMENT);

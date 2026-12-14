@@ -13,8 +13,8 @@ android {
         applicationId "com.imgedt.app"
         minSdkVersion 21
         targetSdkVersion 35
-        versionCode 3
-        versionName "0.3.0"
+        versionCode 4
+        versionName "0.4.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -29,6 +29,22 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // The release key is never in the repository. Without it a release build
+        // comes out unsigned, which is what F-Droid's build needs.
+        if (System.getenv('IMGEDT_KEYSTORE')) {
+            release {
+                storeFile file(System.getenv('IMGEDT_KEYSTORE'))
+                storePassword System.getenv('IMGEDT_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('IMGEDT_KEY_ALIAS')
+                keyPassword System.getenv('IMGEDT_KEY_PASSWORD')
+            }
+        }
+    }
+
+    // No list of dependencies in the signing block: only Google can read it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildTypes {
@@ -39,6 +55,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.findByName('release')
         }
     }
 

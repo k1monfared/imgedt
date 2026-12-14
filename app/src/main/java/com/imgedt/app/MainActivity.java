@@ -29,6 +29,7 @@ import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -563,14 +564,23 @@ public class MainActivity extends Activity {
         row.addView(manageMediaState);
         row.setOnClickListener(v -> openManageMedia());
         row.setEnabled(ManageMedia.available());
-        page.addView(row);
+
+        LinearLayout items = new LinearLayout(this);
+        items.setOrientation(LinearLayout.VERTICAL);
+        items.addView(row);
+        items.addView(SupportSection.create(this));
 
         TextView about = new Label(this);
         about.setText(getString(R.string.about_version, getString(R.string.app_name), versionName()));
         about.setTextColor(0xFF9A9A9E);
         about.setTextSize(13);
         about.setPadding(dp(16), dp(14), dp(16), dp(14));
-        page.addView(about);
+        items.addView(about);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(items);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         return page;
     }
 

@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Ordered multi-select: photos are numbered 1, 2, 3... in the order they were
- * picked, and the numbers close up when one is unpicked, as in the original.
+ * picked, and the numbers close up when one is unpicked.
  */
 public final class SelectionModel {
     /** Enough for a whole album. Android's delete request takes up to 2000. */

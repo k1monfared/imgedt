@@ -16,7 +16,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** The tint rows and straightening wheel behave as do. */
+/** The tint rows and the straightening wheel. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class TuneControlsTest {

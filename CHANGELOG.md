@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
+- ImgEdt is now an independent app: the filter shaders and the straightening wheel were written anew, so adjustments may look a little different from earlier builds
+- Support links in Settings
+- Release builds, store listing and screenshots for F-Droid
+
 ### Added
 - Edits save by themselves: there is no Save or Done button. Leaving a photo writes it, and the original is kept in the app
 - Every change is kept, so Undo and Redo work at any later time, each drawn line or sticker being its own step. Original goes back to the untouched photo as one more step
@@ -51,15 +57,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text is centered by its letters, so it no longer looks low, and the back, menu and check symbols are icons
 - The gallery's date handle shows as soon as you scroll, and whenever there is more than one screen of photos
 - Swiping to the next or previous photo in the editor is quicker: both neighbours are loaded ahead of time
-- The editor now follows layout and feel:
+- The editor has a new layout:
   - A rounded bar of tools: crop, text and stickers, draw, adjust
   - Adjust, Blur and Curves icons in place of the text tabs
-  - sliders, which drag only from their knob
-  - The tint colors as the last two rows of the list, in colors at fixed strength
+  - Sliders that drag only from their knob
+  - The tint colors as the last two rows of the list, at a fixed strength
   - The curve drawn over the photo, with colored channel buttons
   - Blur choices with icons
-- The crop screen follows too: its straightening wheel (-45 to +45 degrees, with the angle shown), mirror and rotate beside the wheel and lit while in effect, and cancel and done icons
-- The draw screen follows the original's: undo and redo at the top left, Clear all at the top right, the size wedge on the left edge, and a color circle that shows the color in use
+- The crop screen has a straightening wheel (-45 to +45 degrees, with the angle shown), mirror and rotate beside the wheel and lit while in effect, and cancel and done icons
+- The draw screen has undo and redo at the top left, Clear all at the top right, the size wedge on the left edge, and a color circle that shows the color in use
 - The Browse button is gone from the gallery. The system photo picker is still there as "Choose photos" when the app has no photo access
 - Shapes, text, stickers and lines stay editable after you leave the Draw screen: open Draw again to move, change, delete or undo them. Drawings become flat only after a crop or rotate.
 
@@ -93,7 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - 2026-12-12
 
 ### Added
-- Enhance slider, with the tools in order
+- Enhance slider
 - Tint for shadows and highlights
 - Curves for all channels and for red, green and blue
 - Radial and linear blur with on-photo handles
@@ -135,7 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - OpenGL ES 2.0 filter pipeline with 10 real-time adjustments: exposure, contrast, saturation, warmth, highlights, shadows, sharpen, fade, grain, vignette
-- GLSL shaders ported from photo editor (GPL v2)
+- GLSL filter shaders
 - Crop and rotate with 6 aspect ratio presets (Free, 1:1, 4:3, 3:4, 16:9, 9:16)
 - Free rotation from -90 to +90 degrees with rotation wheel
 - 90-degree rotation button and horizontal mirror

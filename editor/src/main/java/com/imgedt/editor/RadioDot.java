@@ -8,8 +8,8 @@ import android.util.TypedValue;
 import android.view.View;
 
 /**
- * small round radio button: a colored ring, filled in the middle
- * when chosen. Used for the tint colors and the curve channels.
+ * A small round radio button: a colored ring, filled in the middle when chosen.
+ * Used for the tint colors and the curve channels.
  */
 public class RadioDot extends View {
 

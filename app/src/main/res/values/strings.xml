@@ -59,6 +59,9 @@
     <string name="manage_media_on">On. Tap to change it in Android\'s settings.</string>
     <string name="manage_media_off">Off. Tap to turn on \"Media management\" for ImgEdt.</string>
     <string name="manage_media_unavailable">Needs Android 12 or later.</string>
+    <string name="support_title">Support ImgEdt</string>
+    <string name="support_text">ImgEdt is free, with no ads or tracking. If it helps you, you can support its development. Sharing it or reporting a bug helps too.</string>
+    <string name="no_browser">No app found to open the link</string>
     <string name="selection_limit">You can pick up to %1$d photos</string>
     <string name="no_share_app">No app found to share with</string>
     <string name="no_picker_app">No app found to pick photos</string>

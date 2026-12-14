@@ -14,7 +14,7 @@ import com.imgedt.editor.Ui;
 
 /**
  * A square grid cell: the thumbnail, a small pencil mark on photos edited in the app,
- * and numbered selection circle, which shows only once a photo is picked.
+ * and a numbered selection circle, which shows only once a photo is picked.
  */
 public final class PhotoCell extends FrameLayout {
 

@@ -4,15 +4,13 @@
 
 [Website](https://k1monfared.github.io/imgedt/) | [Download APK](https://github.com/k1monfared/imgedt/releases/latest) | [Changelog](CHANGELOG.md)
 
-**Status**: Beta | **Version**: 0.2.0 | **License**: GPL v3 | **Min Android**: 5.0+
+**Status**: Beta | **Version**: 0.4.0 | **License**: GPL v3 | **Min Android**: 5.0+
 
 ---
 
 ## What is ImgEdt?
 
 ImgEdt is a standalone Android photo editing application built from scratch with a focus on real-time performance and clean architecture. The image processing pipeline runs entirely on the GPU using OpenGL ES 2.0 fragment shaders, delivering instant visual feedback as you adjust parameters.
-
-The core filter algorithms (color space conversions, tone mapping, noise generation, vignette curves) are ported from open source photo editor. Rather than extracting tightly coupled codebase, ImgEdt reimplements the GLSL shaders in a clean, modular architecture with zero the original dependencies.
 
 The project has two goals:
 
@@ -21,13 +19,11 @@ The project has two goals:
 
 ---
 
-## Features (v0.3.0)
-
-The editor follows the photo editing part of media editor: the same tools, in the same order, without the rest of the original.
+## Features (v0.4.0)
 
 ### Tune (GPU-accelerated)
 
-Sliders in order. Changes appear instantly as you drag. Hold the photo to compare with the original.
+Changes appear instantly as you drag. Hold the photo to compare with the original.
 
 | Parameter | Technique |
 |-----------|-----------|
@@ -43,15 +39,15 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 | Grain | 3D Perlin noise with luma-dependent density |
 | Sharpen | Laplacian edge enhancement (separate pass) |
 
-- **Tint**: eight colors each for shadows and highlights, as the last two rows of the list
+- **Tint**: Eight colors each for shadows and highlights, as the last two rows of the list
 - **Curves**: five-point curves for all channels together and for red, green and blue, drawn over the photo
 - **Blur**: radial or linear, placed by dragging, sized by pinching, linear band turned by twisting
-- The Adjust, Blur and Curves icons above the list switch between the three, as in the original; the sliders drag only from their knob, and a cut-off row, a fade and a scroll bar show that the list goes on
+- The Adjust, Blur and Curves icons above the list switch between the three; the sliders drag only from their knob, and a cut-off row, a fade and a scroll bar show that the list goes on
 
 ### Crop and Rotate
 
 - 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
-- straightening wheel, from -45 to +45 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
+- Straightening wheel from -45 to +45 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
 - Expand mode: allow black areas when rotating, or zoom to fill the frame
 - Pinch-to-zoom and pan
 - Full reset
@@ -66,7 +62,7 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 - Shapes, text and stickers can be moved, resized, turned, mirrored and deleted until you press Done. Text and stickers have two handles, and two fingers also resize and turn them
 - Tap selected text to edit it. Separate icons clear all drawings or delete all texts
 - 14-color palette plus a custom color picker; the circle in the tool row and the brush icon show the color in use
-- Size set with wedge slider on the left edge, with a preview dot while you drag
+- Size set with a wedge slider on the left edge, with a preview dot while you drag
 - Unlimited undo and redo, and everything drawn stays editable when you open Draw again (until a crop)
 - Drawings sit on their own layer above the photo, so adjustments never recolor them
 
@@ -95,7 +91,6 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 ### Not included yet
 
 - Skin smoothing and the blur brush
-- own sticker packs (emoji are used instead)
 
 ---
 
@@ -173,7 +168,6 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 ### Long Term
 - Package editor module as standalone AAR for library distribution
 - F-Droid submission
-- Release signing with dedicated keystore
 - Video frame editing
 
 ---
@@ -216,7 +210,7 @@ Contributions are welcome. Here is how to get involved.
 
 - Check the [Roadmap](#roadmap) for planned features
 - Bug reports and fixes are always appreciated
-- UI/UX improvements that bring the editor closer to polish level
+- UI/UX polish
 - Performance optimizations, especially for the GL pipeline on lower-end devices
 - New brush types or filter effects
 
@@ -264,10 +258,10 @@ imgedt/
 │       ├── NeighborCache.java          # Preloads the photos a swipe can reach
 │       ├── PhotoWriter.java            # Writes over a photo, asking Android for consent when needed
 │       ├── PhotoNavigator.java         # The gallery's order, for swiping to the next or previous photo
-│       ├── ToolSlider.java             # slider
+│       ├── ToolSlider.java             # Value slider
 │       ├── TuneToolRow.java            # One slider row in the Adjust list
 │       ├── TintToolRow.java            # Tint color row in the Adjust list
-│       ├── RadioDot.java               # round radio button
+│       ├── RadioDot.java               # Round radio button
 │       ├── EditSession.java            # The photo and drawing layer shared by the screens
 │       ├── ImageUtils.java             # Decoding, EXIF orientation, saving
 │       ├── ShareProvider.java          # Shares the edited photo with other apps
@@ -285,7 +279,7 @@ imgedt/
 │       │   ├── CropActivity.java       # Crop screen with ratios and controls
 │       │   ├── CropView.java           # Image pan/zoom/rotate gestures, full-size crop
 │       │   ├── CropAreaView.java       # Crop overlay with draggable handles
-│       │   ├── CropRotationWheel.java  # straightening wheel
+│       │   ├── CropRotationWheel.java  # Straightening wheel
 │       │   └── CropState.java          # Transform state
 │       └── paint/
 │           ├── PaintActivity.java      # Draw screen with tools and options
@@ -312,9 +306,7 @@ ImgEdt is licensed under the **GNU General Public License v3.0** (GPL-3.0).
 
 ### Why GPL v3?
 
-The core image processing shaders are ported from Android app. source headers state that the code is licensed under "GNU GPL v. 2 or later", which permits choosing GPL v3 for derivative works. ImgEdt ports GLSL shader algorithms (color space conversions, tone curves, noise functions, vignette math) into a clean standalone architecture and distributes the result under GPL v3.
-
-GPL v3 provides the same copyleft protection as GPL v2 and adds clearer language around patents, anti-circumvention, and compatibility with other modern free licenses.
+GPL v3 provides copyleft protection and adds clearer language around patents, anti-circumvention, and compatibility with other modern free licenses.
 
 ### What this means for contributors
 
@@ -326,10 +318,4 @@ You will always have access to the full source code. You can build the app yours
 
 ### Embedding the editor library
 
-If you embed the editor library (AAR) in your own app, your app must also be GPL v3 compatible. If you need a permissive license for embedding, the long-term plan is to rewrite the shader algorithms from scratch (without reference to code) and relicense those components. This has not happened yet.
-
----
-
-## Acknowledgments
-
-the original: The GLSL filter shaders and image processing algorithms are derived from open source Android client. photo editor implements a sophisticated multi-pass OpenGL pipeline with color space transformations, tone mapping, and noise generation that ImgEdt ports into a clean standalone architecture.
+If you embed the editor library (AAR) in your own app, your app must also be GPL v3 compatible.

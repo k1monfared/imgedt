@@ -79,7 +79,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
-        // Colors, options, tools, then the bottom bar: Draw layout
+        // Colors, options, tools, then the bottom bar
         int panelHeight = dp(44 + 40 + 48 + 48);
 
         FrameLayout paintArea = new FrameLayout(this);
@@ -137,7 +137,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         optionRow.setPadding(dp(4), 0, dp(4), 0);
         panel.addView(scroll(optionRow), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
 
-        // Tools: the current color first, then the brushes and shapes, as in the original
+        // Tools: the current color first, then the brushes and shapes
         toolRow = new LinearLayout(this);
         toolRow.setGravity(Gravity.CENTER);
         colorCircle = new View(this);

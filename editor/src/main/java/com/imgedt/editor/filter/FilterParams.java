@@ -2,7 +2,6 @@ package com.imgedt.editor.filter;
 
 /**
  * Holds all adjustment parameter values and converts them to shader uniform values.
- * Slider ranges match photo editor.
  */
 public class FilterParams {
 

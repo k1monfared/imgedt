@@ -9,8 +9,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * A tint row in the tools list, after PhotoEditRadioCell: the name on
- * the left and one radio dot per color, the first meaning no tint.
+ * A tint row in the tools list: the name on the left and one radio dot per color,
+ * the first meaning no tint.
  */
 public class TintToolRow extends FrameLayout {
 

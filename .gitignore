@@ -16,9 +16,6 @@ captures/
 *.apk
 *.aab
 
-# the original reference (not part of our code)
-reference/
-
 # Claude Code
 .claude/cache/
 .mcp/logs/

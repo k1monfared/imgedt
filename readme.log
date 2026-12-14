@@ -5,7 +5,6 @@
 
 - What is ImgEdt?
     - ImgEdt is a standalone Android photo editing application built from scratch with a focus on real-time performance and clean architecture. The image processing pipeline runs entirely on the GPU using OpenGL ES 2.0 fragment shaders, delivering instant visual feedback as you adjust parameters.
-    - The core filter algorithms (color space conversions, tone mapping, noise generation, vignette curves) are ported from open source photo editor. Rather than extracting tightly coupled codebase, ImgEdt reimplements the GLSL shaders in a clean, modular architecture with zero the original dependencies.
     - The project has two goals:
         - Be a useful standalone photo editor that respects user privacy (no ads, no tracking, no network permissions)
         - Serve as a reusable Android library (AAR) that other developers can embed in their own apps
@@ -38,8 +37,8 @@
     - Runtime dependencies: none (Android platform only)
 
 - Features (v0.2.0)
-    - The editor follows the photo editing part of media editor, without the rest of the original
-    - Tune (GPU-accelerated, order):
+    - The editor covers adjusting, blurring, curves, cropping and drawing
+    - Tune (GPU-accelerated):
         - [x] Enhance: histogram-based local contrast baked into the tone lookup texture
         - [x] Exposure: gamma curve power function
         - [x] Contrast: center-relative linear scaling
@@ -51,13 +50,13 @@
         - [x] Vignette: radial distance with sigmoid falloff
         - [x] Grain: 3D Perlin noise with luma-dependent density
         - [x] Sharpen: Laplacian edge enhancement (separate pass)
-        - [x] Tint: colors for shadows and highlights, as rows at the end of the list
+        - [x] Tint: eight colors for shadows and highlights, as rows at the end of the list
         - [x] Curves: five-point curves for all channels and for red, green and blue
         - [x] Blur: radial or linear with drag, pinch and twist handles
         - [x] Hold the photo to compare with the original
     - Crop and Rotate:
         - [x] 13 aspect ratios (Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16)
-        - [x] straightening wheel (-45 to +45 degrees) with mirror and 90-degree turns beside it
+        - [x] Straightening wheel (-45 to +45 degrees) with mirror and 90-degree turns beside it
         - [x] Flip left to right and top to bottom
         - [x] Expand mode toggle (allow black areas vs. zoom to fill)
         - [x] Pinch-to-zoom and pan
@@ -96,7 +95,6 @@
         - [x] No network permission, no runtime libraries
     - Not included yet:
         - [] Skin smoothing and blur brush
-        - [] own sticker packs (emoji used instead)
 
 - Roadmap
     - Near term:
@@ -139,7 +137,7 @@
     - What to work on:
         - Check the Roadmap section above for planned features
         - Bug reports and fixes are always appreciated
-        - UI/UX improvements that bring the editor closer to polish
+        - UI/UX improvements that bring the editor toward more polish
         - Performance optimizations (especially for the GL pipeline on lower-end devices)
         - New brush types or filter effects
     - Code conventions:
@@ -158,8 +156,6 @@
 
 - License
     - ImgEdt is licensed under the GNU General Public License v3.0 (GPL-3.0).
-    - Why GPL v3?
-        - The core image processing shaders are ported from Android app. source headers state "GNU GPL v. 2 or later", which permits GPL v3 for derivative works.
     - What this means for contributors:
         - All contributions to ImgEdt will be licensed under GPL v3
         - You can freely use, modify, and distribute ImgEdt, but any distributed derivative must also be GPL v3 and include source code
@@ -183,7 +179,7 @@
             - PhotoHistory.java: Keeps each photo's original and history in app storage
             - PhotoWriter.java: Writes over a photo, asking Android for consent when needed
             - PhotoNavigator.java: The gallery's order, for swiping to the next or previous photo
-            - ToolSlider.java, TuneToolRow.java, TintToolRow.java, RadioDot.java: controls
+            - ToolSlider.java, TuneToolRow.java, TintToolRow.java, RadioDot.java: Slider and tint controls
             - EditSession.java: The photo and drawing layer shared by the screens
             - ImageUtils.java: Decoding, EXIF orientation, saving
             - ShareProvider.java: Shares the edited photo with other apps
@@ -201,7 +197,7 @@
                 - CropActivity.java: Crop screen with ratios and controls
                 - CropView.java: Image pan/zoom/rotate gestures, full-size crop
                 - CropAreaView.java: Crop overlay with draggable handles
-                - CropRotationWheel.java: straightening wheel
+                - CropRotationWheel.java: Straightening wheel
                 - CropState.java: Crop transform state
             - paint/
                 - PaintActivity.java: Draw screen with tools and options
@@ -220,5 +216,3 @@
     - CHANGELOG.md: Version history in Keep a Changelog format
     - LICENSE: GNU GPL v3.0
 
-- Acknowledgments
-    - the original: The GLSL filter shaders and image processing algorithms are derived from open source Android client. photo editor implements a sophisticated multi-pass OpenGL pipeline with color space transformations, tone mapping, and noise generation that ImgEdt ports into a clean standalone architecture.

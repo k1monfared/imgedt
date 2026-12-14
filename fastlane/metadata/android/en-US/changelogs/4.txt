@@ -1,0 +1,5 @@
+* Browse, Albums and All photos views
+* Select whole albums, move photos, make new albums
+* Edit several photos together, copy and paste edits
+* Saves as you go, with a full undo history per photo
+* Flip top to bottom, text resizing and rotation by touch

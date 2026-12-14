@@ -1,0 +1,1 @@
+Photo editor and gallery with full undo history. No ads, no tracking.

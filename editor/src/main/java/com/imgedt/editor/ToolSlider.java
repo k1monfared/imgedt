@@ -8,10 +8,10 @@ import android.view.View;
 import android.view.ViewParent;
 
 /**
- * A slider drawn like photo editor seek bar: a thin gray track, a white
- * fill from zero (or from the middle for values that go both ways, with a tick there)
- * and a small white thumb. The thumb moves only when it is dragged, so a tap on the
- * track or a scroll of the list never changes a value by accident.
+ * A slider with a thin gray track, a white fill from zero (or from the middle for
+ * values that go both ways, with a tick there) and a small white thumb. The thumb
+ * moves only when it is dragged, so a tap on the track or a scroll of the list
+ * never changes a value by accident.
  */
 public class ToolSlider extends View {
 
