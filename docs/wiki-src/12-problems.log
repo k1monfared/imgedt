@@ -1,0 +1,17 @@
+- Questions and problems
+    - I see no photos, or only some
+        - Tap "Allow access", or "Change" in the bar at the top. You can also use "Choose photos".
+    - Android asks every time I save or delete
+        - Turn on "Save and delete without asking" in Settings. It needs Android 12 or later.
+    - My edit appeared as a new file
+        - The photo's type can't be rewritten, it came from another app, or the save was refused. See [History, originals and copies](history.html).
+    - The location is gone from a photo I shared
+        - A shared edit of one photo leaves the location out. The photo in your gallery keeps it.
+    - Android says the app can't be installed over the old one
+        - Test builds before 0.4.0 were signed differently. Removing one deletes its history and stored originals, so save copies of anything you may want first.
+    - I lost my history after uninstalling
+        - It is kept inside the app. Export a backup first, or choose to keep the app's data when Android offers it.
+    - I want to see the tour again
+        - Settings, then "Replay the tour".
+    - Something else
+        - Please [report it](https://github.com/k1monfared/imgedt/issues), with your Android version and what you did.

@@ -1,0 +1,13 @@
+- History, originals and copies
+    - Saving
+        - There is no Save button. A photo is written when you leave it.
+        - JPEG is saved at quality 95. PNG and WebP keep their type. The date taken, camera and location are kept.
+    - Undo and redo
+        - Every change is a step, including each drawn line or sticker. Undo and Redo keep working after you close the app and come back.
+        - In the menu, "Original" goes back to the untouched photo, and "Last edit" returns to your latest state.
+        - ![The editor's menu](../img/wiki/more.png)
+    - Copies
+        - "Save a copy" makes a new photo named after the original, with -e1, -e2 and so on.
+        - Some edits always go to a copy: photos in a type that can't be rewritten, such as HEIC, photos shared from another app, and saves that Android refused.
+    - Where the history lives
+        - The original and the steps are kept inside the app. Uninstalling removes them, unless you choose to keep the app's data (Android 10 and later). To keep them elsewhere, see [Backup](backup.html).

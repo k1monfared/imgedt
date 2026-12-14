@@ -1,0 +1,15 @@
+- Crop and straighten
+    - The crop screen
+        - Tap the crop icon in the editor. Drag the corners to crop, and pinch or drag the photo to move it under the frame.
+        - A rule of thirds grid helps you line things up.
+        - Pick a shape below: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9 or 9:16.
+        - ![The crop screen with the thirds grid](../img/wiki/crop.png)
+    - Straighten, turn and flip
+        - Drag the dial to turn the photo, up to 90 degrees each way. Finer ninths appear while you turn it.
+        - The buttons on the left flip the photo, and the one on the right turns it by 90 degrees.
+        - ![Turning the photo, with the ninths grid](../img/wiki/rotate.png)
+    - The bottom row
+        - The square-corners button allows empty areas when turning, instead of zooming in to fill the frame.
+        - The arrows button resets everything on this screen.
+        - The check mark applies the crop, and the cross leaves without it.
+        - Crops are made from the full photo, up to 4096 pixels on the long side.

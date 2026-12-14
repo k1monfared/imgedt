@@ -1,0 +1,17 @@
+- Metadata
+    - What it is
+        - Photos carry details beside the picture: where and when they were taken, the camera, a caption and more.
+    - One photo
+        - Open the photo, then the menu, then "Metadata". Everything stored in the photo is listed, with Delete and Scramble at the top.
+        - ![The metadata of one photo](../img/wiki/metadata.png)
+    - Several photos
+        - Pick them in the gallery, open more, then "Metadata". You see how many are original, erased or scrambled, with the same two buttons.
+        - ![The metadata window for three photos](../img/wiki/metadata-many.png)
+    - Delete or scramble
+        - Delete removes the location, dates, camera details, caption and anything else stored with the photo.
+        - Scramble removes the same, then puts in a random place, date and camera.
+        - The way up stays in both cases. Neither can be undone.
+    - The marks
+        - The gallery shows a broom for erased and crossed arrows for scrambled. The app keeps this note itself: it is lost if the app and its data are removed, and it is not part of a backup.
+    - Location in edited photos
+        - Saving an edit keeps the location. Sharing an edit of a single photo leaves it out.

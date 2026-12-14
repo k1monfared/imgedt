@@ -2,7 +2,7 @@
 
 **Open source, GPU-accelerated photo editor for Android**
 
-[Website](https://k1monfared.github.io/imgedt/) | [Download APK](https://github.com/k1monfared/imgedt/releases/latest) | [Changelog](CHANGELOG.md)
+[Website](https://k1monfared.github.io/imgedt/) | [Documentation](https://k1monfared.github.io/imgedt/wiki/) | [Download APK](https://github.com/k1monfared/imgedt/releases/latest) | [Changelog](CHANGELOG.md)
 
 **Status**: Beta | **Version**: 0.4.0 | **License**: GPL v3 | **Min Android**: 5.0+
 

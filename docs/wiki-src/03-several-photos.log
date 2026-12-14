@@ -1,0 +1,19 @@
+- Working with several photos
+    - Picking
+        - Hold a photo to start picking, then tap circles to add more, or slide across photos to pick a run of them. Slide to the top or bottom edge and the list scrolls with you.
+        - Hold an album or folder to pick all its photos. Up to 1000 photos can be picked.
+        - ![Three photos picked, with the action bar](../img/wiki/picked.png)
+    - The action bar
+        - From left to right: cancel, edit together, move, delete, share, and more.
+        - Under more you find "Paste edits", "Save a copy" and "Metadata".
+    - Move and delete
+        - Move puts the photos in another folder or a new album. These are real folders under Pictures, so other apps see them too.
+        - On Android 11 and later, deleted photos go to the trash.
+    - Edit together
+        - Adjust, blur and curve several photos at once. Swipe to preview each one, then tap the check mark to apply the change to all of them. Undo and Redo then appear for the whole set.
+        - ![Editing three photos together](../img/wiki/edit-together.png)
+    - Copy and paste edits
+        - In the editor, open the menu and choose "Copy edits", then tick what to copy.
+        - Paste onto one photo from the editor's menu, or onto many from the gallery. Crop and drawings are not copied.
+    - Picking inside the editor
+        - Tap the circle at the top to pick the photo on screen. Tap the number to see the picked photos, and drag their thumbnails to reorder them.

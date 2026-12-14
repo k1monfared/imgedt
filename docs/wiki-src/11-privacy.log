@@ -1,0 +1,14 @@
+- Permissions and privacy
+    - No network
+        - ImgEdt has no internet permission. It can't send your photos or anything else anywhere.
+        - There are no ads and no tracking.
+    - Permissions it asks for
+        - Photo access, to show the gallery. The app works without it.
+        - "Only some photos" on Android 14 and later, if you prefer to share a few.
+        - Media location on Android 10 and later, so that saving an edit keeps the photo's location.
+        - Storage writing on Android 10 and earlier, to save edits.
+        - "Media management" on Android 12 and later, optional. It lets ImgEdt save and delete without asking each time. You switch it on in Android's settings.
+    - Cloud backup
+        - The edit history and stored originals are left out of Android's cloud backup.
+    - Free software
+        - The source is on [GitHub](https://github.com/k1monfared/imgedt) under the GPL v3. The libraries and borrowed code it includes are listed in [THIRD_PARTY.md](https://github.com/k1monfared/imgedt/blob/master/THIRD_PARTY.md).

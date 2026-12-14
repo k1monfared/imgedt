@@ -1,0 +1,18 @@
+- Getting started
+    - What ImgEdt is
+        - ImgEdt is a free photo editor and gallery for Android 5.0 and later. It opens onto your photos, saves your changes as you go, and keeps every step so you can take it back later. It has no ads, no tracking and no network permission.
+    - Install it
+        - Download the APK from the [latest release](https://github.com/k1monfared/imgedt/releases/latest) and open it on your phone. Android may ask you to allow installs from your browser or file manager.
+        - For automatic updates, add the repository to [Obtainium](https://github.com/ImranR98/Obtainium).
+    - The first run
+        - ImgEdt asks for access to your photos, so it can show them. You can allow all of them, only some, or none. With none, "Choose photos" opens Android's own picker.
+        - On Android 12 and later it also suggests turning on "Media management", so that saving and deleting don't ask each time. You can skip this and turn it on later in Settings.
+    - The guided tour
+        - A short tour points out the main controls the first time you see your photos, and again the first time you open one. Use Next and Back to move through it, or Skip to close it.
+        - To see it again, open Settings and tap "Replay the tour".
+        - ![The first step of the tour, ringing the three gallery views](../img/wiki/tour.png)
+    - Edit your first photo
+        - Tap a photo to open it.
+        - Pick a tool in the bar at the bottom: crop and rotate, draw, or adjust.
+        - Make your change and go back. There is no Save button: the photo is saved as you leave it, and Undo brings it back whenever you like.
+        - ![A photo open in the editor](../img/wiki/editor.png)

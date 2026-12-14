@@ -1,0 +1,8 @@
+- Captions
+    - Add a caption
+        - Type in "Add a caption..." under the photo, then tap the check mark on the keyboard.
+        - ![A photo with a caption](../img/wiki/caption.png)
+    - Where it goes
+        - For JPEG and PNG, the caption is written into the photo itself, so it stays after uninstalling and other apps can read it.
+        - WebP captions are kept in the app only.
+        - Sharing a single photo sends its caption along.

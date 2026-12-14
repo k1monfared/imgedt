@@ -1,0 +1,15 @@
+- Gallery and albums
+    - Three views
+        - Choose a view at the top of the Photos tab.
+        - Browse goes through your folders, with each folder as a tile showing its newest photo.
+        - Albums shows every folder that holds photos, side by side.
+        - All photos shows everything, newest first by the date taken.
+        - ![All photos](../img/wiki/all-photos.png) ![The Albums view](../img/wiki/albums.png)
+    - Moving around
+        - Pinch to show between 2 and 6 photos across.
+        - Drag the date handle on the right edge to jump through the months. It appears when there is enough to scroll.
+        - Tap a photo to edit it. Back returns from an open folder or album.
+    - Marks on thumbnails
+        - A small icon at the bottom of a thumbnail shows a photo you have edited.
+        - A broom at the top left means its metadata was erased, and crossed arrows mean it was scrambled. See [Metadata](metadata.html).
+        - ![Gallery with marks on edited, erased and scrambled photos](../img/wiki/marks.png)

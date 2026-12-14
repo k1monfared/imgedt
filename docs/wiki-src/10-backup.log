@@ -1,0 +1,10 @@
+- Backup
+    - Export
+        - Open Settings and tap "Export backup". The file holds your edit history and captions.
+        - Tick "Include original photos" to add the untouched originals too. The file is then much larger.
+        - ![The Settings tab](../img/wiki/settings.png)
+    - Import
+        - Tap "Import backup" and choose the file. Photos are matched by their exact contents, and no photo is changed.
+        - With originals in the backup, history comes back as it was. Without them, edits can be redone on a photo that is still unedited, and an already edited photo gets its caption only.
+    - What a backup does not hold
+        - The erased and scrambled marks.

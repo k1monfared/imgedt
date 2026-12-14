@@ -1,0 +1,16 @@
+- Adjust, curves and blur
+    - Adjust
+        - Tap the sliders icon in the bottom bar. Drag a slider by its knob, and scroll the list for more.
+        - Enhance, exposure, contrast, saturation, warmth, fade, highlights, shadows, vignette, grain and sharpen.
+        - Hold the photo at any time to compare it with the original.
+        - ![The adjust sliders](../img/wiki/adjust.png)
+    - Tint
+        - The last two rows of the list tint the shadows and the highlights, each with eight colors.
+        - ![Tint colors for shadows and highlights](../img/wiki/tint.png)
+    - Curves
+        - Tap the curve icon above the list. Drag the five points to shape the tones, for all channels together or for red, green and blue on their own.
+        - ![A tone curve over the photo](../img/wiki/curves.png)
+    - Blur
+        - Tap the drop icon, then choose radial or linear.
+        - Drag to place the blur, pinch to size it, and twist to turn a linear band.
+        - ![Radial blur being placed](../img/wiki/blur.png)

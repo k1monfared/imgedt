@@ -1,0 +1,17 @@
+- Building from source
+    - What you need
+        - The Android SDK with platform 35 and build tools 36.1.0, and JDK 17 or later.
+    - Build and install
+        - `git clone https://github.com/k1monfared/imgedt.git`
+        - `cd imgedt`
+        - `./gradlew assembleDebug`
+        - `adb install app/build/outputs/apk/debug/app-debug.apk`
+    - Tests
+        - `./gradlew testDebugUnitTest` runs the tests on your computer.
+        - `./gradlew connectedDebugAndroidTest` runs the tests on a phone or emulator.
+    - Release builds
+        - `./gradlew assembleRelease` makes an unsigned APK. To sign it in the same step, set `IMGEDT_KEYSTORE`, `IMGEDT_KEYSTORE_PASSWORD`, `IMGEDT_KEY_ALIAS` and `IMGEDT_KEY_PASSWORD`.
+    - The code
+        - `app` holds the gallery, and `editor` holds the editor screens. The [README](https://github.com/k1monfared/imgedt#readme) describes the files.
+    - These pages
+        - Their text is in `docs/wiki-src`. After changing it, run `python3 scripts/build_wiki.py`.

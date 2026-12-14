@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building from source: ImgEdt documentation</title>
+<link rel="icon" type="image/png" href="../img/icon.png">
+<link rel="stylesheet" href="wiki.css">
+</head>
+<body>
+<header>
+  <a class="name" href="../index.html"><img src="../img/icon.png" alt="">ImgEdt</a>
+  <a href="../index.html#install">Install</a>
+  <a href="https://github.com/k1monfared/imgedt">Source</a>
+</header>
+<div class="layout">
+<nav aria-label="Documentation">
+  <input type="checkbox" id="menu">
+  <label for="menu">All pages</label>
+  <ul><li><a href="index.html">Getting started</a></li><li><a href="gallery.html">Gallery and albums</a></li><li><a href="several-photos.html">Working with several photos</a></li><li><a href="adjust.html">Adjust, curves and blur</a></li><li><a href="crop.html">Crop and straighten</a></li><li><a href="draw.html">Draw, text and stickers</a></li><li><a href="history.html">History, originals and copies</a></li><li><a href="captions.html">Captions</a></li><li><a href="metadata.html">Metadata</a></li><li><a href="backup.html">Backup</a></li><li><a href="privacy.html">Permissions and privacy</a></li><li><a href="problems.html">Questions and problems</a></li><li><a href="building.html" aria-current="page">Building from source</a></li></ul>
+</nav>
+<main>
+<h1>Building from source</h1>
+<h2>What you need</h2>
+<p>The Android SDK with platform 35 and build tools 36.1.0, and JDK 17 or later.</p>
+<h2>Build and install</h2>
+<pre>git clone https://github.com/k1monfared/imgedt.git
+cd imgedt
+./gradlew assembleDebug
+adb install app/build/outputs/apk/debug/app-debug.apk</pre>
+<h2>Tests</h2>
+<p><code>./gradlew testDebugUnitTest</code> runs the tests on your computer.</p>
+<p><code>./gradlew connectedDebugAndroidTest</code> runs the tests on a phone or emulator.</p>
+<h2>Release builds</h2>
+<p><code>./gradlew assembleRelease</code> makes an unsigned APK. To sign it in the same step, set <code>IMGEDT_KEYSTORE</code>, <code>IMGEDT_KEYSTORE_PASSWORD</code>, <code>IMGEDT_KEY_ALIAS</code> and <code>IMGEDT_KEY_PASSWORD</code>.</p>
+<h2>The code</h2>
+<p><code>app</code> holds the gallery, and <code>editor</code> holds the editor screens. The <a href="https://github.com/k1monfared/imgedt#readme">README</a> describes the files.</p>
+<h2>These pages</h2>
+<p>Their text is in <code>docs/wiki-src</code>. After changing it, run <code>python3 scripts/build_wiki.py</code>.</p>
+<p class="steps"><a href="problems.html">Previous: Questions and problems</a></p>
+</main>
+</div>
+</body>
+</html>
