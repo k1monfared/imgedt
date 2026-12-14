@@ -79,8 +79,7 @@
         <item quantity="one">Share photo</item>
         <item quantity="other">Share %1$d photos</item>
     </plurals>
-    <string name="remove_metadata">Remove all metadata</string>
-    <string name="scramble_metadata">Scramble all metadata</string>
+    <string name="metadata">Metadata</string>
     <string name="export_backup">Export backup</string>
     <string name="export_backup_about">Edit history and captions, as one file you keep</string>
     <string name="include_originals">Include original photos (much larger)</string>

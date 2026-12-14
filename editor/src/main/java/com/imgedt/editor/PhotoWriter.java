@@ -109,6 +109,7 @@ final class PhotoWriter {
         try {
             copyInto(resolver, source, target);
             r.written = true;
+            MetadataState.rewritten(context, target, source.length());
             rescan(context, target);
         } catch (SecurityException e) {
             if (Build.VERSION.SDK_INT >= 30 && isMediaStore(target)) {

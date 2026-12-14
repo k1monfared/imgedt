@@ -19,4 +19,5 @@ Keep your originals
 
 Metadata
 * Edited photos keep their date, camera and location
-* Remove or scramble all metadata, on one photo or a selection
+* See, delete or scramble metadata, on one photo or a selection
+* Marks show erased and scrambled photos

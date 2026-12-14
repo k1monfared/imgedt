@@ -152,10 +152,16 @@ public class BackupTest {
         PhotoHistory.forget(ctx, photo);
         remove(photo);
         Uri copy = add(unedited);
+        long listed = -1;
+        try (android.database.Cursor c = ctx.getContentResolver().query(copy,
+                new String[]{MediaStore.Images.Media.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst()) listed = c.getLong(0);
+        }
 
         Backup.Result r = restore(zip);
 
-        assertEquals(1, r.restored);
+        assertEquals("kept " + r.kept + ", captions " + r.captionsOnly + ", missing " + r.missing
+                + ", listed size " + listed + " of " + unedited.length, 1, r.restored);
         EditHistory h = PhotoHistory.load(ctx, copy);
         assertNotNull(h);
         assertFalse(h.canUndo());

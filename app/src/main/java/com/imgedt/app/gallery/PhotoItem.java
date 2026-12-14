@@ -10,7 +10,15 @@ public final class PhotoItem {
     /** When the file last changed, in seconds, so a thumbnail is redrawn after an edit. */
     public final long modified;
 
+    /** The file's size in bytes, or 0 if unknown. */
+    public final long size;
+
     public PhotoItem(long id, String dir, long date, long modified) {
+        this(id, dir, date, modified, 0);
+    }
+
+    public PhotoItem(long id, String dir, long date, long modified, long size) {
+        this.size = size;
         this.id = id;
         this.dir = dir == null ? "" : dir;
         this.date = date;

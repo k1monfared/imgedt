@@ -72,6 +72,7 @@ public final class MediaQuery {
                 MediaStore.Images.Media.DATE_ADDED,
                 MediaStore.Images.Media.DATE_MODIFIED,
                 where,
+                MediaStore.Images.Media.SIZE,
         };
         try (Cursor c = resolver.query(COLLECTION, projection, null, null,
                 MediaStore.Images.Media.DATE_ADDED + " DESC")) {
@@ -82,7 +83,7 @@ public final class MediaQuery {
                 String dir = c.isNull(4) ? "" : c.getString(4);
                 if (Build.VERSION.SDK_INT < 29) dir = relative(dir);
                 out.add(new PhotoItem(c.getLong(0), dir, taken > 0 ? taken : c.getLong(2) * 1000L,
-                        c.isNull(3) ? 0 : c.getLong(3)));
+                        c.isNull(3) ? 0 : c.getLong(3), c.isNull(5) ? 0 : c.getLong(5)));
             }
         } catch (RuntimeException e) {
             out.clear();

@@ -1105,8 +1105,7 @@ public class EditorActivity extends Activity {
         m.add(0, 7, 3, "Paste edits").setEnabled(history != null && EditClipboard.get(this) != null);
         if (Deleter.canDelete(photoUri) && !copyOnly) m.add(0, 4, 4, "Delete");
         if (PhotoWriter.isMediaStore(photoUri) && !copyOnly && together == null) {
-            m.add(0, 8, 5, "Remove all metadata");
-            m.add(0, 9, 5, "Scramble all metadata");
+            m.add(0, 8, 5, "Metadata");
         }
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
@@ -1117,8 +1116,7 @@ public class EditorActivity extends Activity {
                 case 7: pasteEdits(); break;
                 case 4: delete(); break;
                 case 5: copyEdits(); break;
-                case 8: cleanMetadata(false); break;
-                case 9: cleanMetadata(true); break;
+                case 8: showMetadata(); break;
                 default: break;
             }
             return true;
@@ -1126,14 +1124,10 @@ public class EditorActivity extends Activity {
         menu.show();
     }
 
-    /** On the picked photos, or the one on screen. */
-    private void cleanMetadata(boolean scramble) {
+    private void showMetadata() {
         commit();
         if (busy || history == null) return;
-        List<Uri> targets = new ArrayList<>();
-        for (String key : Picks.MODEL.keys()) targets.add(Uri.parse(key));
-        if (targets.isEmpty()) targets.add(photoUri);
-        MetadataTool.ask(this, writeAccess, targets, scramble, () -> {
+        MetadataDialog.show(this, writeAccess, java.util.Collections.singletonList(photoUri), () -> {
             setBusy(true);
             // Nothing from before the cleaning may be stored over it.
             history = null;

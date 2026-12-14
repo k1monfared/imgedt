@@ -33,7 +33,7 @@ public final class MetadataTool {
      * @param starting run on the main thread just before the photos are changed
      * @param done     run on the main thread afterwards
      */
-    public static void ask(Activity activity, WriteAccess access, List<Uri> uris, boolean scramble,
+    static void ask(Activity activity, WriteAccess access, List<Uri> uris, boolean scramble,
                            Runnable starting, Runnable done) {
         final List<Uri> photos = new ArrayList<>(uris);
         if (photos.isEmpty()) return;
@@ -45,9 +45,9 @@ public final class MetadataTool {
                         + " are removed.")
                 + " Which way up stays. This can't be undone.";
         new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(scramble ? "Scramble all metadata?" : "Remove all metadata?")
+                .setTitle(scramble ? "Scramble all metadata?" : "Delete all metadata?")
                 .setMessage(message)
-                .setPositiveButton(scramble ? "Scramble" : "Remove", (d, w) -> allowed(
+                .setPositiveButton(scramble ? "Scramble" : "Delete", (d, w) -> allowed(
                         activity, access, photos, scramble, starting, done))
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -81,7 +81,7 @@ public final class MetadataTool {
                 final int ok = changed, failed = photos.size() - changed;
                 new Handler(Looper.getMainLooper()).post(() -> {
                     String text = failed == 0
-                            ? (scramble ? "Scrambled " : "Cleaned ") + ok + (ok == 1 ? " photo" : " photos")
+                            ? (scramble ? "Scrambled " : "Erased ") + ok + (ok == 1 ? " photo" : " photos")
                             : failed + (failed == 1 ? " photo" : " photos") + " couldn't be changed";
                     Toast.makeText(app, text, Toast.LENGTH_SHORT).show();
                     done.run();
@@ -114,6 +114,8 @@ public final class MetadataTool {
                 if (result.error instanceof IOException) PhotoWriter.writeOver(app, before, uri, false);
                 throw new IOException("Could not write " + uri);
             }
+            MetadataState.set(app, uri, scramble ? MetadataState.State.SCRAMBLED
+                    : MetadataState.State.ERASED, after.length());
             PhotoHistory.cleaned(app, uri, PhotoHistory.fingerprint(after), rewrite);
         } finally {
             //noinspection ResultOfMethodCallIgnored

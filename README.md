@@ -81,14 +81,15 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Save a copy makes a new photo named after the original with -e1, -e2 and so on. Types that can't be rewritten, such as HEIC, photos shared from other apps, and a refused save all go into a copy
 - A caption for each photo, written into JPEG and PNG files so it stays after uninstalling and other apps can read it. WebP captions stay in the app. Uninstalling loses the undo history and stored originals unless you choose to keep the app's data (Android 10 and later)
 - Export backup and Import backup in Settings. The backup holds the edit history and captions, plus the original photos if you tick them. Photos are matched by their exact contents, and no photo is changed. Without originals, edits can be redone on the unedited photo. An already edited photo gets its caption only
-- Remove all metadata, or scramble it with a random place, date and camera, on one photo or a selection
+- Metadata, in the three dot menu: for one photo a window lists everything stored in it, with Delete and Scramble (a random place, date and camera) at the top. For a selection it shows the two buttons and how many photos are original, scrambled or erased
+- Thumbnails show a broom at the top left for erased metadata and crossed arrows for scrambled. The app keeps this note itself: it is lost if the app and its data are removed, and it is not part of the exported backup
 - Delete photos (Android 11 and later move them to the trash)
 - Swipe left or right for the next photo, swipe down to close, pinch or double tap to zoom, hold to see the original, tap to hide the controls
 - Drag the date handle on the right edge to jump through the gallery by month
 - Receives one or several photos shared from other apps (Share, Edit, Open with)
 - Without photo access, "Choose photos" opens the system photo picker, which needs no permission
 - No network permission, no ads, no tracking
-- Few libraries, all FOSS: AndroidX ExifInterface, the Kotlin library and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
+- Few libraries, all FOSS: AndroidX ExifInterface, metadata-extractor, the Kotlin library and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
 
 ### Not included yet
 

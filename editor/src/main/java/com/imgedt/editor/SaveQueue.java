@@ -343,7 +343,9 @@ public final class SaveQueue {
                         : format == Bitmap.CompressFormat.WEBP ? "image/webp" : "image/jpeg";
             }
             if (mime == null) mime = "image/jpeg";
-            return insert(app, from, bytes, mime);
+            Uri made = insert(app, from, bytes, mime);
+            MetadataState.inherit(app, from, made);
+            return made;
         } finally {
             if (temp != null) //noinspection ResultOfMethodCallIgnored
                 temp.delete();

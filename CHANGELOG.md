@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.5.0] - 2026-12-14
 
 ### Added
-- Remove all metadata and Scramble all metadata, in the menu of a photo or a selection
+- Metadata, in the menu of a photo or a selection: one photo lists everything stored in it, a selection shows how many are original, scrambled or erased, and both have Delete and Scramble
+- A broom or crossed arrows on the thumbnail of an erased or scrambled photo
 - Captions are written into JPEG and PNG photos, so they stay after uninstalling and other apps can read them
 - Android 10 and later offer to keep the app's data when uninstalling
 - Export and import a backup of the edit history and captions from Settings. Original photos are left out unless you tick them

@@ -1,6 +1,7 @@
 package com.imgedt.app.gallery;
 
 import com.imgedt.editor.Label;
+import com.imgedt.editor.MetadataState;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -22,6 +23,8 @@ public final class PhotoCell extends FrameLayout {
     public final TextView check;
     private final View dim;
     private final ImageView editedMark;
+    private final ImageView metadataMark;
+    private MetadataState.State metadata = MetadataState.State.ORIGINAL;
     private boolean selectable = true;
     private boolean edited;
 
@@ -50,6 +53,16 @@ public final class PhotoCell extends FrameLayout {
         markLp.leftMargin = Ui.dp(context, 5);
         markLp.bottomMargin = Ui.dp(context, 5);
         addView(editedMark, markLp);
+
+        // Top left: a broom for erased metadata, crossed paths for scrambled.
+        metadataMark = new ImageView(context);
+        metadataMark.setPadding(markPad, markPad, markPad, markPad);
+        metadataMark.setBackground(Ui.circle(0x99000000, 0, 0));
+        metadataMark.setVisibility(GONE);
+        LayoutParams metaLp = new LayoutParams(mark, mark, Gravity.TOP | Gravity.START);
+        metaLp.leftMargin = Ui.dp(context, 5);
+        metaLp.topMargin = Ui.dp(context, 5);
+        addView(metadataMark, metaLp);
 
         int size = Ui.dp(context, 24);
         int pad = Ui.dp(context, 6);
@@ -80,6 +93,17 @@ public final class PhotoCell extends FrameLayout {
         updateDescription();
     }
 
+    public void setMetadataState(MetadataState.State state) {
+        metadata = state;
+        metadataMark.setVisibility(state == MetadataState.State.ORIGINAL ? GONE : VISIBLE);
+        if (state != MetadataState.State.ORIGINAL) {
+            metadataMark.setImageResource(state == MetadataState.State.ERASED
+                    ? com.imgedt.editor.R.drawable.ic_meta_erased
+                    : com.imgedt.editor.R.drawable.ic_meta_scrambled);
+        }
+        updateDescription();
+    }
+
     /** The selection circle shows only while picking photos. */
     public void setSelectable(boolean s) {
         selectable = s;
@@ -90,6 +114,8 @@ public final class PhotoCell extends FrameLayout {
 
     private void updateDescription() {
         String base = number > 0 ? "Selected, number " + number : edited ? "Edited photo" : "Photo";
+        if (metadata == MetadataState.State.ERASED) base += ", metadata erased";
+        else if (metadata == MetadataState.State.SCRAMBLED) base += ", metadata scrambled";
         setContentDescription(base);
     }
 

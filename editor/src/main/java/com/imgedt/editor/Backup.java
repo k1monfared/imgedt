@@ -4,6 +4,7 @@ import android.content.ContentUris;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 
 import com.imgedt.editor.history.EditHistory;
@@ -178,12 +179,22 @@ public final class Backup {
                 null, null, null)) {
             while (c != null && c.moveToNext()) {
                 Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
-                List<Uri> same = out.get(c.getLong(1));
-                if (same == null) out.put(c.getLong(1), same = new ArrayList<>());
+                // A file just written can still be listed as empty: ask the file itself.
+                long size = c.getLong(1) > 0 ? c.getLong(1) : length(context, uri);
+                List<Uri> same = out.get(size);
+                if (same == null) out.put(size, same = new ArrayList<>());
                 same.add(uri);
             }
         }
         return out;
+    }
+
+    private static long length(Context context, Uri uri) {
+        try (ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            return file == null ? 0 : file.getStatSize();
+        } catch (IOException | RuntimeException e) {
+            return 0;
+        }
     }
 
     /** A photo whose bytes have this length and CRC, reading only those of that length. */

@@ -1,7 +1,8 @@
 package com.imgedt.app;
 
 import com.imgedt.editor.Backup;
-import com.imgedt.editor.MetadataTool;
+import com.imgedt.editor.MetadataDialog;
+import com.imgedt.editor.MetadataState;
 import com.imgedt.editor.Label;
 import android.content.pm.PackageManager;
 import android.Manifest;
@@ -1188,19 +1189,18 @@ public class MainActivity extends Activity {
         Menu m = menu.getMenu();
         m.add(0, 1, 1, R.string.paste_edits).setEnabled(EditClipboard.get(this) != null);
         m.add(0, 2, 2, R.string.copy);
-        m.add(0, 3, 3, R.string.remove_metadata);
-        m.add(0, 4, 4, R.string.scramble_metadata);
+        m.add(0, 3, 3, R.string.metadata);
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) pasteEdits();
             else if (item.getItemId() == 2) copySelected();
-            else cleanMetadata(item.getItemId() == 4);
+            else showMetadata();
             return true;
         });
         menu.show();
     }
 
-    private void cleanMetadata(boolean scramble) {
-        MetadataTool.ask(this, writeAccess, pickedInGallery(), scramble,
+    private void showMetadata() {
+        MetadataDialog.show(this, writeAccess, pickedInGallery(),
                 this::stopSelecting, this::refreshAfterSave);
     }
 
@@ -1486,6 +1486,7 @@ public class MainActivity extends Activity {
             cell.setSelectable(showCircles());
             cell.setNumber(selection.numberOf(uri.toString()));
             cell.setEdited(edited.contains(PhotoHistory.keyFor(uri)));
+            cell.setMetadataState(MetadataState.of(MainActivity.this, uri, p.size));
             cell.checkArea().setOnClickListener(v -> toggle(p));
             cell.checkArea().setOnTouchListener((v, e) -> slidePick(p, v, e));
             return cell;

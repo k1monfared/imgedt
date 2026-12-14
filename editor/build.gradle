@@ -50,6 +50,8 @@ dependencies {
     // Platform APIs, plus AndroidX ExifInterface for rewriting a photo's metadata
     // (Apache-2.0). The Kotlin library comes with the code in THIRD_PARTY.md.
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
+    // Reads everything a photo says about itself (Apache-2.0, with Adobe's XMP core, BSD).
+    implementation 'com.drewnoakes:metadata-extractor:2.19.0'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.12.1'
