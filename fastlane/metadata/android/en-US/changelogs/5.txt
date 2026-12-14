@@ -2,5 +2,6 @@
 * Edited photos keep their location; a shared edit leaves it out
 * Remove or scramble all metadata, on one photo or a selection
 * Export and import your edit history and captions
+* Guide grid while cropping and rotating
 * Zoom goes where you tap or pinch
 * Keep the app's data when uninstalling (Android 10 and later)

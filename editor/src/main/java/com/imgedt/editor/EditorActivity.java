@@ -465,7 +465,7 @@ public class EditorActivity extends Activity {
         return field;
     }
 
-    /** The rounded bar of tools: crop, text and stickers, draw, adjust. */
+    /** The rounded bar of tools: crop, draw (with text and stickers), adjust. */
     private View buildToolBubble() {
         LinearLayout bubble = new LinearLayout(this);
         bubble.setGravity(Gravity.CENTER);
@@ -477,18 +477,12 @@ public class EditorActivity extends Activity {
 
         ImageView crop = Ui.iconButton(this, R.drawable.ic_tab_crop);
         crop.setContentDescription("Crop and rotate");
-        crop.setOnClickListener(v -> openScreen(REQUEST_CROP, 0));
+        crop.setOnClickListener(v -> openScreen(REQUEST_CROP));
         bubble.addView(crop, new LinearLayout.LayoutParams(dp(64), dp(48)));
-
-        TextView text = Ui.textButton(this, "Aa");
-        text.setTextSize(18);
-        text.setContentDescription("Add text");
-        text.setOnClickListener(v -> openScreen(REQUEST_PAINT, 2));
-        bubble.addView(text, new LinearLayout.LayoutParams(dp(64), dp(48)));
 
         ImageView draw = Ui.iconButton(this, R.drawable.ic_tab_draw);
         draw.setContentDescription("Draw");
-        draw.setOnClickListener(v -> openScreen(REQUEST_PAINT, 0));
+        draw.setOnClickListener(v -> openScreen(REQUEST_PAINT));
         bubble.addView(draw, new LinearLayout.LayoutParams(dp(64), dp(48)));
 
         adjustButton = Ui.iconButton(this, R.drawable.ic_tab_tune);
@@ -1686,7 +1680,7 @@ public class EditorActivity extends Activity {
 
     // --------------------------------------------------- crop and draw
 
-    private void openScreen(int request, int tab) {
+    private void openScreen(int request) {
         finishCaption();
         commit();
         if (busy || renderer == null || session == null) return;
@@ -1705,7 +1699,7 @@ public class EditorActivity extends Activity {
                 session.previewNoOverlay = withoutOverlay;
                 Class<?> target = request == REQUEST_CROP ? CropActivity.class : PaintActivity.class;
                 onSubScreen = true;
-                startActivityForResult(new Intent(this, target).putExtra(PaintActivity.EXTRA_TAB, tab), request);
+                startActivityForResult(new Intent(this, target), request);
                 overridePendingTransition(0, 0);
             });
         }, "ImgEdtPreview").start();

@@ -317,7 +317,7 @@ public class CropStateTest {
 
     @Test
     public void fittingZoomsATiltedPhotoUntilTheFrameIsCovered() {
-        for (float degrees : new float[]{-45, -30, -5, 5, 20, 45}) {
+        for (float degrees : new float[]{-90, -75, -45, -30, -5, 5, 20, 45, 60, 90}) {
             CropState s = tilted(degrees);
             s.fit(400, 300);
             assertTrue("empty corner at " + degrees, s.covers(centred(400, 300)));

@@ -14,7 +14,7 @@ import java.util.Locale;
 /**
  * The straightening control: a ruler with a mark every 5 degrees that slides under
  * a fixed blue needle, with the angle written above it. The marks between zero and
- * the needle are blue. Turns from -45 to +45 degrees.
+ * the needle are blue. Turns from -90 to +90 degrees.
  */
 public class CropRotationWheel extends View {
 
@@ -23,7 +23,7 @@ public class CropRotationWheel extends View {
         void onRotationEnded(float angle);
     }
 
-    static final float MAX_ANGLE = 45f;
+    static final float MAX_ANGLE = 90f;
     private static final int STEP = 5;
     /** How far the finger, and the ruler with it, travels for one degree. */
     private static final float DP_PER_DEGREE = 5.2f;

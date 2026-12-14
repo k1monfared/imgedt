@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Export and import a backup of the edit history and captions from Settings. Original photos are left out unless you tick them
 
 ### Changed
+- A rule of thirds grid while cropping, with finer ninths while rotating
+- The separate "Aa" button is gone from the editor. Text is under Draw
+- Draw opens with nothing selected, so you pick Draw, Sticker or Text first
+- The straightening wheel turns up to 90 degrees each way, not 45
 - Double tap and pinch zoom on the spot you touch, not the middle of the screen
 - Edited photos keep the location they were taken at. A shared edit of one photo still leaves it out
 - The edit history and stored originals are no longer part of Android's cloud backup

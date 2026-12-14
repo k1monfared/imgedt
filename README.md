@@ -47,7 +47,7 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 ### Crop and Rotate
 
 - 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
-- Straightening wheel from -45 to +45 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
+- Straightening wheel from -90 to +90 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
 - Expand mode: allow black areas when rotating, or zoom to fill the frame
 - Pinch-to-zoom and pan
 - Full reset

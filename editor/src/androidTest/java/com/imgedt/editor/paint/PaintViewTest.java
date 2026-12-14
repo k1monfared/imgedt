@@ -68,6 +68,18 @@ public class PaintViewTest {
     }
 
     @Test
+    public void nothingIsDrawnBeforeAToolIsChosen() {
+        paintView.layout(0, 0, 100, 100);
+        paintView.setTool(PaintView.TOOL_NONE);
+        for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP}) {
+            MotionEvent e = MotionEvent.obtain(0, 0, action, 20 + action * 20, 50, 0);
+            paintView.onTouchEvent(e);
+            e.recycle();
+        }
+        assertFalse(paintView.canUndo());
+    }
+
+    @Test
     public void canUndo_empty_returnsFalse() {
         assertFalse(paintView.canUndo());
     }

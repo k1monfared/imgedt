@@ -45,7 +45,6 @@ public class PaintActivity extends Activity implements PaintView.Listener {
     static final float DEFAULT_SIZE_DP = 8f;
 
     /** Which of Draw (0), Sticker (1) or Text (2) to open on. */
-    public static final String EXTRA_TAB = "tab";
 
     private EditSession session;
     private PaintView paintView;
@@ -61,7 +60,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
     private final java.util.List<Integer> swatchColors = new java.util.ArrayList<>();
     private int shapeType = DrawOp.Shape.RECTANGLE;
     private boolean shapeFilled;
-    private int selectedTool; // index into toolButtons
+    private int selectedTool = -1; // index into toolButtons, -1 until one is chosen
     private int textStyle = DrawOp.Text.STYLE_PLAIN;
     private int textFont = DrawOp.Text.FONT_SANS;
 
@@ -70,7 +69,6 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         super.onCreate(savedInstanceState);
         Ui.setupFullscreen(this);
 
-        final int startTab = getIntent().getIntExtra(EXTRA_TAB, 0);
         session = EditSession.get();
         if (session == null || session.base == null) {
             finish();
@@ -165,10 +163,10 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         setContentView(root);
         Ui.padForSystemBars(root);
 
-        selectBrush(0);
+        // The user picks what to do first.
+        paintView.setTool(PaintView.TOOL_NONE);
         refreshColorViews(paintView.getBrushColor());
         onHistoryChanged();
-        if (startTab != 0) onTab(startTab);
     }
 
     static float sizeForFraction(float f) {
@@ -238,7 +236,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
             tabs[i] = tab;
             bar.addView(tab, new LinearLayout.LayoutParams(0, dp(48), 1));
         }
-        highlightTab(0);
+        highlightTab(-1);
 
         ImageView done = Ui.iconButton(this, R.drawable.ic_done);
         done.setContentDescription("Done");
@@ -252,7 +250,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         if (index == 0) {
             paintView.select(null);
             if (selectedTool == BRUSH_NAMES.length) selectShapeTool();
-            else selectBrush(selectedTool);
+            else selectBrush(Math.max(0, selectedTool));
         } else if (index == 1) {
             StickerPicker.show(this, this::addSticker);
         } else {
@@ -508,7 +506,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
             showEntityOptions(selected);
         } else if (selectedTool == BRUSH_NAMES.length) {
             showShapeOptions();
-        } else if (selectedTool < BRUSH_NAMES.length) {
+        } else if (selectedTool >= 0) {
             selectBrush(selectedTool);
         } else {
             optionRow.removeAllViews();

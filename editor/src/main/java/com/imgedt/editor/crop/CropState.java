@@ -14,7 +14,7 @@ public class CropState {
     public float x, y;
     public float scale;
     public float minimumScale;
-    public float rotation; // free rotation (-45 to +45 degrees)
+    public float rotation; // free rotation (-90 to +90 degrees)
     public int orientation; // 0, 90, 180, 270
     public boolean mirrored;
     /** Which flips and quarter turns are in effect, for lighting their buttons. */

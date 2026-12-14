@@ -91,11 +91,13 @@ public class CropActivity extends Activity {
         rotationWheel.setListener(new CropRotationWheel.Listener() {
             @Override
             public void onRotationChanged(float angle) {
+                areaView.showGuides(true, true);
                 cropView.setFreeRotation(angle);
             }
 
             @Override
             public void onRotationEnded(float angle) {
+                areaView.showGuides(false, false);
                 cropView.setFreeRotation(angle);
             }
         });

@@ -37,6 +37,8 @@ public class PaintView extends View {
 
     public static final int TOOL_BRUSH = 0;
     public static final int TOOL_SHAPE = 1;
+    /** Nothing chosen yet: a finger on the photo draws nothing. */
+    public static final int TOOL_NONE = 2;
 
     private Listener listener;
     private int photoWidth, photoHeight;
@@ -626,6 +628,7 @@ public class PaintView extends View {
     }
 
     private void startDrawing(float x, float y) {
+        if (tool == TOOL_NONE) return;
         float width = brushSizePx / viewScale;
         if (tool == TOOL_SHAPE) {
             current = new DrawOp.Shape(shapeType, color, width, shapeFilled, x, y);

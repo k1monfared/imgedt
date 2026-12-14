@@ -236,6 +236,7 @@ public class CropView extends View {
                 lastTouchX = event.getX();
                 lastTouchY = event.getY();
                 isDragging = true;
+                if (areaView != null) areaView.showGuides(true, false);
                 return true;
 
             case MotionEvent.ACTION_MOVE:
@@ -259,6 +260,7 @@ public class CropView extends View {
             case MotionEvent.ACTION_CANCEL:
                 isDragging = false;
                 activePointerId = -1;
+                if (areaView != null) areaView.showGuides(false, false);
                 fitContentInBounds();
                 return true;
 

@@ -54,12 +54,12 @@ public class TuneControlsTest {
     }
 
     @Test
-    public void wheelTurnsOnlyFortyFiveDegreesEachWay() {
+    public void wheelTurnsNinetyDegreesEachWay() {
         CropRotationWheel wheel = new CropRotationWheel(context);
-        wheel.setAngle(60);
-        assertEquals(45f, wheel.getAngle(), 0f);
+        wheel.setAngle(120);
+        assertEquals(90f, wheel.getAngle(), 0f);
         wheel.setAngle(-100);
-        assertEquals(-45f, wheel.getAngle(), 0f);
+        assertEquals(-90f, wheel.getAngle(), 0f);
         wheel.setAngle(12.5f);
         assertEquals(12.5f, wheel.getAngle(), 0f);
     }

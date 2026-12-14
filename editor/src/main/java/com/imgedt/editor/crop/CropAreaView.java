@@ -46,6 +46,7 @@ public class CropAreaView extends View {
     private final Paint framePaint = new Paint();
     private final Paint handlePaint = new Paint();
     private final Paint gridPaint = new Paint();
+    private final Paint finePaint = new Paint();
 
     private float sidePadding;
     private float minSize;
@@ -60,6 +61,7 @@ public class CropAreaView extends View {
 
     private float lockedAspectRatio = 0; // 0 = freeform
     private boolean showGrid = false;
+    private boolean showFine = false;
 
     private Listener listener;
 
@@ -84,6 +86,15 @@ public class CropAreaView extends View {
         handlePaint.setStyle(Paint.Style.FILL);
         gridPaint.setColor(0x55FFFFFF);
         gridPaint.setStrokeWidth(dp(0.5f));
+        finePaint.setColor(0x2EFFFFFF);
+        finePaint.setStrokeWidth(dp(0.5f));
+    }
+
+    /** Thirds while the photo or frame is being moved, with ninths too while rotating. */
+    void showGuides(boolean thirds, boolean ninths) {
+        showGrid = thirds;
+        showFine = ninths;
+        invalidate();
     }
 
     public void setListener(Listener listener) {
@@ -150,14 +161,17 @@ public class CropAreaView extends View {
         // Frame
         canvas.drawRect(cropRect, framePaint);
 
-        // Grid lines (3x3)
+        // Thirds, and between them the other ninths
         if (showGrid) {
-            float thirdW = cropRect.width() / 3;
-            float thirdH = cropRect.height() / 3;
-            canvas.drawLine(cropRect.left + thirdW, cropRect.top, cropRect.left + thirdW, cropRect.bottom, gridPaint);
-            canvas.drawLine(cropRect.left + 2 * thirdW, cropRect.top, cropRect.left + 2 * thirdW, cropRect.bottom, gridPaint);
-            canvas.drawLine(cropRect.left, cropRect.top + thirdH, cropRect.right, cropRect.top + thirdH, gridPaint);
-            canvas.drawLine(cropRect.left, cropRect.top + 2 * thirdH, cropRect.right, cropRect.top + 2 * thirdH, gridPaint);
+            for (int i = 1; i < 9; i++) {
+                boolean third = i % 3 == 0;
+                if (!third && !showFine) continue;
+                Paint paint = third ? gridPaint : finePaint;
+                float x = cropRect.left + cropRect.width() * i / 9;
+                float y = cropRect.top + cropRect.height() * i / 9;
+                canvas.drawLine(x, cropRect.top, x, cropRect.bottom, paint);
+                canvas.drawLine(cropRect.left, y, cropRect.right, y, paint);
+            }
         }
 
         // Corner handles
