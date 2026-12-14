@@ -12,3 +12,6 @@ https://github.com/jakobkreft/EXIF-Remove, commit 8aed5ab3bc9d3ee3d6cbf5bb895623
 - AndroidX ExifInterface (Apache-2.0)
 - metadata-extractor, by Drew Noakes (Apache-2.0), with Adobe XMP Core (BSD-3-Clause)
 - Kotlin standard library (Apache-2.0)
+- AndroidX Annotation and JetBrains annotations (Apache-2.0), used by the libraries above
+
+The license texts travel inside the APK, in `app/src/main/assets/THIRD_PARTY_LICENSES.txt`.
