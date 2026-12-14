@@ -19,11 +19,11 @@ import org.junit.runner.RunWith;
 public class CropGridTest {
 
     /** How strongly a line down the frame shows at ninth {@code i}. */
-    private static int lineAt(boolean thirds, boolean ninths, int i) {
+    private static int lineAt(boolean ninths, int i) {
         CropAreaView view = new CropAreaView(InstrumentationRegistry.getInstrumentation().getTargetContext());
         view.layout(0, 0, 900, 900);
         view.setCropRect(new RectF(0, 0, 900, 900));
-        view.showGuides(thirds, ninths);
+        view.showNinths(ninths);
         Bitmap drawn = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888);
         view.draw(new Canvas(drawn));
         int strongest = 0;
@@ -35,19 +35,15 @@ public class CropGridTest {
     }
 
     @Test
-    public void noGridAtRest() {
-        assertEquals(0, lineAt(false, false, 3));
-    }
-
-    @Test
-    public void thirdsWithoutNinthsWhileMoving() {
-        assertTrue(lineAt(true, false, 3) > 0);
-        assertEquals(0, lineAt(true, false, 1));
+    public void thirdsAreThereAtRestWithoutNinths() {
+        assertTrue(lineAt(false, 3) > 0);
+        assertTrue(lineAt(false, 6) > 0);
+        assertEquals(0, lineAt(false, 1));
     }
 
     @Test
     public void fainterNinthsWhileRotating() {
-        assertTrue(lineAt(true, true, 1) > 0);
-        assertTrue(lineAt(true, true, 3) > lineAt(true, true, 1));
+        assertTrue(lineAt(true, 1) > 0);
+        assertTrue(lineAt(true, 3) > lineAt(true, 1));
     }
 }

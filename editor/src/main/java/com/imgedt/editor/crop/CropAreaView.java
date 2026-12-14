@@ -47,6 +47,8 @@ public class CropAreaView extends View {
     private final Paint handlePaint = new Paint();
     private final Paint gridPaint = new Paint();
     private final Paint finePaint = new Paint();
+    /** A dark edge under each grid line, so it shows on a light photo too. */
+    private final Paint shadePaint = new Paint();
 
     private float sidePadding;
     private float minSize;
@@ -60,7 +62,6 @@ public class CropAreaView extends View {
     private final RectF startRect = new RectF();
 
     private float lockedAspectRatio = 0; // 0 = freeform
-    private boolean showGrid = false;
     private boolean showFine = false;
 
     private Listener listener;
@@ -84,15 +85,16 @@ public class CropAreaView extends View {
         framePaint.setStrokeWidth(frameThickness);
         handlePaint.setColor(Color.WHITE);
         handlePaint.setStyle(Paint.Style.FILL);
-        gridPaint.setColor(0x55FFFFFF);
-        gridPaint.setStrokeWidth(dp(0.5f));
-        finePaint.setColor(0x2EFFFFFF);
-        finePaint.setStrokeWidth(dp(0.5f));
+        gridPaint.setColor(0xB3FFFFFF);
+        gridPaint.setStrokeWidth(dp(1f));
+        finePaint.setColor(0x66FFFFFF);
+        finePaint.setStrokeWidth(dp(0.75f));
+        shadePaint.setColor(0x40000000);
+        shadePaint.setStrokeWidth(dp(2f));
     }
 
-    /** Thirds while the photo or frame is being moved, with ninths too while rotating. */
-    void showGuides(boolean thirds, boolean ninths) {
-        showGrid = thirds;
+    /** The thirds are always there. Ninths join them while the photo is being rotated. */
+    void showNinths(boolean ninths) {
         showFine = ninths;
         invalidate();
     }
@@ -162,16 +164,18 @@ public class CropAreaView extends View {
         canvas.drawRect(cropRect, framePaint);
 
         // Thirds, and between them the other ninths
-        if (showGrid) {
-            for (int i = 1; i < 9; i++) {
-                boolean third = i % 3 == 0;
-                if (!third && !showFine) continue;
-                Paint paint = third ? gridPaint : finePaint;
-                float x = cropRect.left + cropRect.width() * i / 9;
-                float y = cropRect.top + cropRect.height() * i / 9;
-                canvas.drawLine(x, cropRect.top, x, cropRect.bottom, paint);
-                canvas.drawLine(cropRect.left, y, cropRect.right, y, paint);
+        for (int i = 1; i < 9; i++) {
+            boolean third = i % 3 == 0;
+            if (!third && !showFine) continue;
+            Paint paint = third ? gridPaint : finePaint;
+            float x = cropRect.left + cropRect.width() * i / 9;
+            float y = cropRect.top + cropRect.height() * i / 9;
+            if (third) {
+                canvas.drawLine(x, cropRect.top, x, cropRect.bottom, shadePaint);
+                canvas.drawLine(cropRect.left, y, cropRect.right, y, shadePaint);
             }
+            canvas.drawLine(x, cropRect.top, x, cropRect.bottom, paint);
+            canvas.drawLine(cropRect.left, y, cropRect.right, y, paint);
         }
 
         // Corner handles
@@ -205,8 +209,6 @@ public class CropAreaView extends View {
                 touchStartX = event.getX();
                 touchStartY = event.getY();
                 startRect.set(cropRect);
-                showGrid = true;
-                invalidate();
                 return true;
 
             case MotionEvent.ACTION_MOVE:
@@ -224,7 +226,6 @@ public class CropAreaView extends View {
             case MotionEvent.ACTION_CANCEL:
                 if (activeControl != Control.NONE) {
                     activeControl = Control.NONE;
-                    showGrid = false;
                     invalidate();
                     if (listener != null) listener.onAreaChanged(cropRect, true);
                 }
