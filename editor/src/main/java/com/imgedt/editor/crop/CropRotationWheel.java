@@ -12,7 +12,7 @@ import android.view.View;
 import java.util.Locale;
 
 /**
- * The straightening control: a ruler with a mark every 5 degrees that slides under
+ * The control for rotating and the perspective dials: a ruler with a mark every 5 degrees that slides under
  * a fixed blue needle, with the angle written above it. The marks between zero and
  * the needle are blue. Turns from -90 to +90 degrees.
  */
@@ -44,7 +44,7 @@ public class CropRotationWheel extends View {
         label.setColor(Color.WHITE);
         label.setTextSize(dp(14));
         label.setTextAlign(Paint.Align.CENTER);
-        setContentDescription("Straighten");
+        setContentDescription("Rotate");
     }
 
     public void setListener(Listener listener) {

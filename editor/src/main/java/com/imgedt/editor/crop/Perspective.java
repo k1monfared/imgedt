@@ -20,10 +20,16 @@ final class Perspective {
     static Homography sliders(double vertical, double horizontal, double shear, double width, double height) {
         if (vertical == 0 && horizontal == 0 && shear == 0) return Homography.identity();
         double f = FOCAL * Math.hypot(width, height);
+        // One turn of the camera for both dials, about an axis lying in the photo, so
+        // that a quarter turn of the photo swaps the two exactly.
         double a = Math.toRadians(vertical), b = Math.toRadians(horizontal);
-        Homography yaw = Homography.of(Math.cos(b), 0, f * Math.sin(b), 0, 1, 0, -Math.sin(b) / f, 0, Math.cos(b));
-        Homography pitch = Homography.of(1, 0, 0, 0, Math.cos(a), -f * Math.sin(a), 0, Math.sin(a) / f, Math.cos(a));
-        Homography turned = yaw.then(pitch);
+        double angle = Math.hypot(a, b);
+        double x = angle == 0 ? 0 : a / angle, y = angle == 0 ? 0 : b / angle;
+        double cos = Math.cos(angle), sin = Math.sin(angle), rest = 1 - cos;
+        Homography turned = Homography.of(
+                1 - rest * y * y, rest * x * y, f * sin * y,
+                rest * x * y, 1 - rest * x * x, -f * sin * x,
+                -sin * y / f, sin * x / f, cos);
         double[] middle = turned.apply(0, 0);
         turned = turned.then(Homography.translate(-middle[0], -middle[1]));
         // Measured evenly on both sides, so a mirrored photo comes out exactly mirrored.

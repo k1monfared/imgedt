@@ -46,14 +46,14 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 
 ### Crop and Rotate
 
-- Perspective: vertical, horizontal and shear dials beside straighten, zooming in so no empty corners show
+- Perspective: vertical, horizontal and shear dials beside rotate, zooming in so no empty corners show
 - Corners: drag four dots onto a page, sign or painting to flatten it, in about its real proportions (after Zhang and He, "Whiteboard scanning and image enhancement")
-- Auto: sets straighten, vertical and horizontal from the straight lines in the photo (a small line finder after the LSD method, written for this app, no added libraries)
+- Auto: sets rotate, vertical and horizontal from the straight lines in the photo (a small line finder after the LSD method, written for this app, no added libraries)
 - 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
-- Straightening wheel from -90 to +90 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
+- Rotate wheel from -90 to +90 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
 - Expand mode: allow black areas when rotating, or zoom to fill the frame
 - Pinch-to-zoom and pan
-- Full reset
+- Reset each tool by itself, or all at once. Tools in effect are shown in blue
 - Crops are made from the full-resolution photo (up to 4096 px on the long side)
 
 ### Draw

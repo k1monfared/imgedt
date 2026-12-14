@@ -56,7 +56,7 @@
         - [x] Hold the photo to compare with the original
     - Crop and Rotate:
         - [x] 13 aspect ratios (Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16)
-        - [x] Straightening wheel (-90 to +90 degrees) with mirror and 90-degree turns beside it
+        - [x] Rotate wheel (-90 to +90 degrees) with mirror and 90-degree turns beside it
         - [x] Flip left to right and top to bottom
         - [x] Expand mode toggle (allow black areas vs. zoom to fill)
         - [x] Pinch-to-zoom and pan
@@ -197,7 +197,7 @@
                 - CropActivity.java: Crop screen with ratios and controls
                 - CropView.java: Image pan/zoom/rotate gestures, full-size crop
                 - CropAreaView.java: Crop overlay with draggable handles
-                - CropRotationWheel.java: Straightening wheel
+                - CropRotationWheel.java: Rotate and perspective wheel
                 - CropState.java: Crop transform state
                 - Homography.java: Perspective transforms
                 - Perspective.java: The dials, flattening four corners and the real shape of a rectangle

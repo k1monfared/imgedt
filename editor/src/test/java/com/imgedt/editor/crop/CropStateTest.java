@@ -458,4 +458,61 @@ public class CropStateTest {
         c = shownAt(s, -100, 80);
         assertEquals(before, Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.hypot(c[0] - a[0], c[1] - a[1]), 0.001);
     }
+
+    @Test
+    public void aQuarterTurnMovesVerticalAndHorizontalToEachOthersDial() {
+        for (int degrees : new int[]{-90, 90}) {
+            CropState s = tilted();
+            float scale = (float) s.scale;
+            s.matrix.setScale(scale, scale);
+            double[] was = shownAt(s, 120, -90);
+            s.quarterTurn(degrees);
+            assertEquals(degrees < 0 ? -10 : 10, s.vertical, DELTA);
+            assertEquals(degrees < 0 ? -20 : 20, s.horizontal, DELTA);
+            // The photo's point, turned with the photo, shows where the turn takes it.
+            double[] now = shownAt(s, 120, -90);
+            int side = degrees < 0 ? -1 : 1;
+            assertEquals(-side * was[1], now[0], 0.01);
+            assertEquals(side * was[0], now[1], 0.01);
+        }
+    }
+
+    @Test
+    public void takingTheCornersAwayBringsBackWhatWasThere() {
+        CropState s = tilted();
+        double[] was = shownAt(s, 120, -90);
+        s.cornered(Homography.scale(1.2, 0.8));
+        assertTrue(s.isCornered());
+        assertEquals(0, s.vertical, DELTA);
+        s.uncorner();
+        assertFalse(s.isCornered());
+        assertEquals(20, s.vertical, DELTA);
+        assertEquals(-10, s.horizontal, DELTA);
+        assertEquals(was[0], shownAt(s, 120, -90)[0], 0.01);
+        assertEquals(was[1], shownAt(s, 120, -90)[1], 0.01);
+    }
+
+    @Test
+    public void cornersCanStillBeTakenAwayAfterFlipsAndTurns() {
+        state.resetTransform(new RectF(-200, -150, 200, 150));
+        state.cornered(Homography.scale(1.2, 0.8));
+        state.flipHorizontal();
+        state.quarterTurn(-90);
+        state.uncorner();
+        assertTrue(state.warp().isIdentity());
+    }
+
+    @Test
+    public void everyMixOfDialsLeavesNoEmptyCorner() {
+        for (int v = -30; v <= 30; v += 10) {
+            for (int h = -30; h <= 30; h += 10) {
+                CropState s = new CropState(800, 600);
+                s.resetTransform(new RectF(-200, -150, 200, 150));
+                s.vertical = v;
+                s.horizontal = h;
+                s.fit(400, 300);
+                assertTrue(v + " " + h, s.covers(new RectF(-200, -150, 200, 150)));
+            }
+        }
+    }
 }

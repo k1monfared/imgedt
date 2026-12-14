@@ -28,6 +28,9 @@ public class CropState {
     public float vertical, horizontal, shear;
     /** Perspective already settled: four dragged corners, or a tilt carried through a quarter turn. */
     Homography flat = Homography.identity();
+    /** The settled correction and the dials as they were before the four corners, or null. */
+    private Homography uncornered;
+    private float[] unDials;
 
     public CropState(float width, float height) {
         this.width = width;
@@ -122,15 +125,65 @@ public class CropState {
     }
 
     void clearPerspective() {
+        uncornered = null;
         flat = Homography.identity();
         vertical = horizontal = shear = 0;
     }
 
-    /** Turns by a quarter, keeping the correction on the photo as it turns. */
+    /**
+     * Turns by a quarter, keeping the correction on the photo as it turns. Vertical
+     * and horizontal trade places. Shear has no dial that means the same after the
+     * turn, so a sheared correction is settled as it stands.
+     */
     void quarterTurn(int degrees) {
-        flat = Homography.rotate(-degrees).then(warp()).then(Homography.rotate(degrees));
-        vertical = horizontal = shear = 0;
+        Homography turn = Homography.rotate(degrees), back = Homography.rotate(-degrees);
+        float side = degrees < 0 ? -1 : 1;
+        if (shear == 0) {
+            flat = back.then(flat).then(turn);
+            float was = vertical;
+            vertical = -side * horizontal;
+            horizontal = side * was;
+        } else {
+            flat = back.then(warp()).then(turn);
+            vertical = horizontal = shear = 0;
+        }
+        if (uncornered != null) {
+            Homography under = uncornered.then(Perspective.sliders(unDials[0], unDials[1], unDials[2],
+                    getOrientedWidth(), getOrientedHeight()));
+            uncornered = back.then(under).then(turn);
+            unDials = new float[4];
+        }
         orientation = (orientation + degrees + 360) % 360;
+    }
+
+    /** Takes a four corner map on top of everything so far. */
+    void cornered(Homography map) {
+        if (uncornered == null) {
+            uncornered = flat;
+            unDials = new float[]{vertical, horizontal, shear, rotation};
+        }
+        flat = warp().then(map);
+        vertical = horizontal = shear = 0;
+    }
+
+    boolean isCornered() {
+        return uncornered != null;
+    }
+
+    /**
+     * Takes the four corners away again. Dials turned since then keep their values.
+     *
+     * @return the rotation from before the corners, for the caller to turn back to
+     */
+    float uncorner() {
+        if (uncornered == null) return 0;
+        float roll = unDials[3];
+        flat = uncornered;
+        if (vertical == 0) vertical = unDials[0];
+        if (horizontal == 0) horizontal = unDials[1];
+        if (shear == 0) shear = unDials[2];
+        uncornered = null;
+        return roll;
     }
 
     // ------------------------------------------- keeping the frame inside the photo
@@ -240,9 +293,15 @@ public class CropState {
 
     /** The point of a shape, or inside it, nearest to the given one. */
     private static double[] nearest(List<double[]> shape, double[] to) {
-        boolean inside = true;
+        double area = 0;
+        for (int i = 0; i < shape.size(); i++) {
+            double[] a = shape.get(i), b = shape.get((i + 1) % shape.size());
+            area += a[0] * b[1] - b[0] * a[1];
+        }
+        // A shape squeezed to a point or a line has no inside: its sides point nowhere.
+        boolean inside = Math.abs(area) > 1e-3;
         for (double[] side : sides(shape)) inside &= side[0] * to[0] + side[1] * to[1] >= side[2] - 1e-6;
-        if (inside && shape.size() > 2) return to;
+        if (inside) return to;
         double[] best = shape.get(0);
         for (int i = 0; i < shape.size(); i++) {
             double[] a = shape.get(i), b = shape.get((i + 1) % shape.size());
@@ -324,6 +383,11 @@ public class CropState {
     public void flipHorizontal() {
         horizontal = -horizontal;
         shear = -shear;
+        if (unDials != null) {
+            unDials[1] = -unDials[1];
+            unDials[2] = -unDials[2];
+            unDials[3] = -unDials[3];
+        }
         flip(-1, 1, 360);
         flippedH = !flippedH;
     }
@@ -331,6 +395,11 @@ public class CropState {
     public void flipVertical() {
         vertical = -vertical;
         shear = -shear;
+        if (unDials != null) {
+            unDials[0] = -unDials[0];
+            unDials[2] = -unDials[2];
+            unDials[3] = -unDials[3];
+        }
         flip(1, -1, 540);
         flippedV = !flippedV;
     }
@@ -340,7 +409,9 @@ public class CropState {
      * order, so they are mirrored along with it.
      */
     private void flip(int sx, int sy, int turn) {
-        flat = Homography.scale(sx, sy).then(flat).then(Homography.scale(sx, sy));
+        Homography mirror = Homography.scale(sx, sy);
+        flat = mirror.then(flat).then(mirror);
+        if (uncornered != null) uncornered = mirror.then(uncornered).then(mirror);
         mirrored = !mirrored;
         orientation = (turn - orientation) % 360;
         matrix.preScale(sx, sy);

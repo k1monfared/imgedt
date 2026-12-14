@@ -4,24 +4,27 @@
         - A rule of thirds grid helps you line things up.
         - Pick a shape below: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9 or 9:16.
         - ![The crop screen with the thirds grid](../img/wiki/crop.png)
-    - Straighten, turn and flip
+    - Rotate, turn and flip
         - Drag the dial to turn the photo, up to 90 degrees each way. Finer ninths appear while you turn it.
         - The buttons on the left flip the photo, and the one on the right turns it by 90 degrees.
         - ![Turning the photo, with the ninths grid](../img/wiki/rotate.png)
     - Fix perspective
-        - The labels above the dial choose what it turns: Straighten, Vertical, Horizontal or Shear.
+        - The labels above the dial choose what it turns: Rotate, Vertical, Horizontal or Shear.
         - Vertical is for a building that seems to lean back, and horizontal for a wall seen from one side. Shear slides the bottom sideways against the top.
         - The photo zooms in as needed, so no empty corners show. Turning the dial back undoes that zoom.
+    - What is in effect
+        - A tool that is changing the photo has its name in blue. The one the dial turns is underlined.
+        - To take away only the four corners, tap Corners and then Reset corners.
     - Corners
         - For a page, a sign or a painting seen at an angle, tap Corners and drag the four dots onto its corners. A magnifier shows what is under your finger.
         - The check mark turns it to face you, in about its real proportions, and frames it. Drag the frame outward to bring back more of the photo.
         - ![Dragging the dots onto the corners of a page](../img/wiki/corners.png)
     - Auto
-        - Auto reads the straight lines in the photo and sets the straighten, vertical and horizontal dials from them. Adjust them afterwards if you like.
+        - Auto reads the straight lines in the photo and sets the rotate, vertical and horizontal dials from them. Adjust them afterwards if you like.
         - It corrects horizontally only when the level lines clearly agree, so a street running into the distance isn't skewed. A photo with no straight lines is left as it is.
         - ![A street after Auto, with the buildings upright](../img/wiki/auto.png)
     - The bottom row
         - The square-corners button allows empty areas when turning, instead of zooming in to fill the frame.
-        - The arrows button resets everything on this screen.
+        - Reset, followed by the name of the underlined tool, puts that one back and leaves the others. Reset all puts back everything on this screen.
         - The check mark applies the crop, and the cross leaves without it.
         - Crops are made from the full photo, up to 4096 pixels on the long side.

@@ -8,7 +8,7 @@ Browse
 Edit
 * Exposure, contrast, saturation, warmth, highlights, shadows, sharpen, fade, grain, vignette, enhance and tints
 * Tone curves, and radial or linear blur
-* Crop, straighten, turn and flip
+* Crop, rotate, turn and flip
 * Fix perspective by dial, by dragging four corners, or automatically
 * Draw, add shapes, text and stickers, then move, resize and turn them
 * Edit several photos together, or copy the edits of one onto others

@@ -23,7 +23,7 @@ import com.imgedt.editor.R;
 import com.imgedt.editor.Ui;
 
 /**
- * Crop, straighten, rotate and mirror. Shows the session's preview (with
+ * Crop, rotate, mirror and correct perspective. Shows the session's preview (with
  * adjustments and drawings) and applies the result to the full-size photo and
  * its drawing layer, so nothing loses resolution.
  */
@@ -38,7 +38,7 @@ public class CropActivity extends Activity {
     private EditSession session;
 
     /** What the dial turns, in the order of the labels above it, then the two other tools. */
-    private static final String[] TOOLS = {"Straighten", "Vertical", "Horizontal", "Shear", "Corners", "Auto"};
+    private static final String[] TOOLS = {"Rotate", "Vertical", "Horizontal", "Shear", "Corners", "Auto"};
     private static final float[] DIAL_RANGE = {90, 30, 30, 20};
     private static final int CORNERS = 4;
 
@@ -46,6 +46,7 @@ public class CropActivity extends Activity {
     private LinearLayout toolRow;
     private CornersView cornersView;
     private View cornersScreen;
+    private TextView resetDialBtn, resetCornersBtn;
     private boolean looking;
 
     /** 0 = free, -1 = the photo's own shape, otherwise width / height. */
@@ -106,7 +107,7 @@ public class CropActivity extends Activity {
             final int index = i;
             TextView btn = new Label(this);
             btn.setText(TOOLS[i]);
-            btn.setTextColor(i == 0 ? Ui.ACCENT : Color.WHITE);
+            btn.setTextColor(Color.WHITE);
             btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             btn.setGravity(Gravity.CENTER);
             btn.setPadding(dp(8), 0, dp(8), 0);
@@ -214,10 +215,14 @@ public class CropActivity extends Activity {
         });
         actionRow.addView(expandBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
 
-        ImageView resetBtn = Ui.iconButton(this, R.drawable.ic_crop_reset);
-        resetBtn.setContentDescription("Reset");
-        resetBtn.setOnClickListener(v -> resetAll());
-        actionRow.addView(resetBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
+        resetDialBtn = textButton("", () -> {
+            cropView.resetDial(dial);
+            showDial();
+        });
+        actionRow.addView(resetDialBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        actionRow.addView(textButton("Reset all", this::resetAll), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         Ui.addSpacer(actionRow);
 
         ImageView doneBtn = Ui.iconButton(this, R.drawable.ic_done);
@@ -238,10 +243,48 @@ public class CropActivity extends Activity {
         Ui.padForSystemBars(root);
 
         cropView.setBitmap(displayBitmap);
+        showDial();
         root.post(() -> {
             areaView.calculateInitialRect(photoAspect());
             cropView.resetToFit(areaView.getCropRect());
         });
+    }
+
+    private TextView textButton(String text, Runnable action) {
+        TextView button = new Label(this);
+        button.setText(text);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(6), 0, dp(6), 0);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    /**
+     * Tools in effect are blue, like the flips; the one the dial turns is underlined.
+     * The first reset button names that one, and works only when there is something to undo.
+     */
+    private void refreshTools() {
+        CropState s = cropView.getState();
+        for (int i = 0; i <= CORNERS; i++) {
+            TextView tool = (TextView) toolRow.getChildAt(i);
+            boolean on = s != null && (i == CORNERS ? s.isCornered() : Math.abs(dialValue(i)) >= 0.05f);
+            tool.setTextColor(on ? Ui.ACCENT : Color.WHITE);
+            tool.setSelected(on);
+            tool.getPaint().setUnderlineText(i == dial);
+            tool.invalidate();
+        }
+        resetDialBtn.setText("Reset " + (dial == 0 ? "rotation" : TOOLS[dial].toLowerCase(java.util.Locale.US)));
+        boolean something = s != null && Math.abs(dialValue(dial)) >= 0.05f;
+        resetDialBtn.setEnabled(something);
+        resetDialBtn.setAlpha(something ? 1f : 0.4f);
+    }
+
+    private float dialValue(int which) {
+        CropState s = cropView.getState();
+        if (s == null) return 0;
+        return which == 0 ? s.rotation : cropView.getTilt(which);
     }
 
     private ImageView flipButton(int icon, String name, Runnable flip) {
@@ -258,28 +301,27 @@ public class CropActivity extends Activity {
     private void selectTool(int index) {
         if (index == CORNERS) {
             cropView.showCorners(cornersView);
+            resetCornersBtn.setVisibility(cropView.getState().isCornered() ? View.VISIBLE : View.GONE);
             cornersScreen.setVisibility(View.VISIBLE);
         } else if (index > CORNERS) {
             autoLevel();
         } else {
             dial = index;
-            for (int i = 0; i < CORNERS; i++) {
-                ((TextView) toolRow.getChildAt(i)).setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
-            }
             showDial();
         }
     }
 
     /** Points the dial at what it now turns. */
     private void showDial() {
-        CropState s = cropView.getState();
         rotationWheel.setRange(DIAL_RANGE[dial], TOOLS[dial]);
-        rotationWheel.setAngle(s == null ? 0 : dial == 0 ? s.rotation : cropView.getTilt(dial));
+        rotationWheel.setAngle(dialValue(dial));
+        refreshTools();
     }
 
     private void turnDial(float angle) {
         if (dial == 0) cropView.setFreeRotation(angle);
         else cropView.setTilt(dial, angle);
+        refreshTools();
     }
 
     /** Reads the photo's lines off the main thread, then sets the dials from them. */
@@ -323,6 +365,14 @@ public class CropActivity extends Activity {
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         hint.setGravity(Gravity.CENTER);
         bar.addView(hint, new LinearLayout.LayoutParams(0, dp(48), 1));
+        resetCornersBtn = textButton("Reset corners", () -> {
+            cropView.resetCorners();
+            screen.setVisibility(View.GONE);
+            selectAspectLabel(0);
+            showDial();
+        });
+        bar.addView(resetCornersBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         ImageView done = Ui.iconButton(this, R.drawable.ic_done);
         done.setContentDescription("Apply corners");
         done.setColorFilter(Ui.ACCENT, android.graphics.PorterDuff.Mode.SRC_IN);

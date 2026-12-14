@@ -32,6 +32,8 @@ public class CropView extends View {
     private boolean isDragging;
     private int activePointerId = -1;
     private boolean allowBlackAreas = false;
+    /** True once the photo or the frame was placed by hand, or around four corners. */
+    private boolean placedByHand;
 
     public CropView(Context context) {
         super(context);
@@ -42,6 +44,7 @@ public class CropView extends View {
                 float sf = detector.getScaleFactor();
                 float newScale = state.scale * sf;
                 if (newScale < state.minimumScale * 0.5f || newScale > 30f) return false;
+                placedByHand = true;
                 state.scale(sf, detector.getFocusX() - getWidth() / 2f, detector.getFocusY() - getHeight() / 2f);
                 invalidate();
                 return true;
@@ -77,6 +80,7 @@ public class CropView extends View {
             got = state.limit(start, wanted, keepShape);
             got.offset(cx, cy);
         }
+        placedByHand = true;
         // The transform is measured from the frame's middle, which has just moved.
         state.translate(cx - got.centerX(), cy - got.centerY());
         invalidate();
@@ -93,6 +97,7 @@ public class CropView extends View {
     public void resetToFit(RectF cropRect) {
         if (state == null || cropRect == null) return;
         state.resetTransform(cropRect);
+        placedByHand = false;
         fitContentInBounds();
     }
 
@@ -164,6 +169,32 @@ public class CropView extends View {
         return which == VERTICAL ? state.vertical : which == HORIZONTAL ? state.horizontal : state.shear;
     }
 
+    /** Puts one dial back to zero and leaves the others as they are. */
+    void resetDial(int which) {
+        if (state == null || areaView == null) return;
+        float roll = which == 0 ? 0 : state.rotation;
+        if (which == VERTICAL) state.vertical = 0;
+        else if (which == HORIZONTAL) state.horizontal = 0;
+        else if (which == SHEAR) state.shear = 0;
+        // Unless it was placed by hand, the photo also loses the zoom the dial needed.
+        if (!placedByHand) state.resetTransform(areaView.getCropRect());
+        state.rotate(roll - state.rotation, 0, 0);
+        fitContentInBounds();
+    }
+
+    /** Takes away the four corners, and frames the photo as it was shaped before. */
+    void resetCorners() {
+        if (state == null || areaView == null || !state.isCornered()) return;
+        float since = state.rotation, before = state.uncorner();
+        float roll = since != 0 ? since : before;
+        areaView.setLockedAspectRatio(0);
+        areaView.calculateInitialRect(state.getOrientedWidth() / state.getOrientedHeight());
+        state.resetTransform(areaView.getCropRect());
+        placedByHand = false;
+        state.rotate(roll, 0, 0);
+        fitContentInBounds();
+    }
+
     /** Bitmap pixels, through mirroring, turns and perspective, around the middle. */
     private Homography placed() {
         return Homography.translate(-bitmap.getWidth() / 2.0, -bitmap.getHeight() / 2.0)
@@ -186,13 +217,13 @@ public class CropView extends View {
         if (state == null || areaView == null || !Perspective.isConvex(quad)) return false;
         Perspective.Flat flat = Perspective.flatten(quad, state.getOrientedWidth(),
                 state.getOrientedHeight(), state.warp().isIdentity());
-        state.flat = state.warp().then(flat.map);
-        state.vertical = state.horizontal = state.shear = 0;
+        state.cornered(flat.map);
         areaView.setLockedAspectRatio(0);
         areaView.calculateInitialRect((float) (flat.width / flat.height));
         RectF frame = areaView.getCropRect();
         state.resetTransform(frame);
         state.scale((float) (frame.width() / flat.width) / state.scale, 0, 0);
+        placedByHand = true;
         fitContentInBounds();
         return true;
     }
@@ -376,6 +407,7 @@ public class CropView extends View {
                     lastTouchX = x;
                     lastTouchY = y;
                     if (state != null) {
+                        placedByHand |= dx != 0 || dy != 0;
                         state.translate(dx, dy);
                         invalidate();
                     }

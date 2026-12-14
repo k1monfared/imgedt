@@ -9,7 +9,7 @@
     <string name="tour_adjust_title">Adjust</string>
     <string name="tour_adjust_body">Exposure, contrast, color and other sliders, tone curves and blur.</string>
     <string name="tour_crop_title">Crop and rotate</string>
-    <string name="tour_crop_body">Cut to a shape, straighten with the dial, turn or flip.</string>
+    <string name="tour_crop_body">Cut to a shape, rotate or fix the perspective with the dial, turn or flip.</string>
     <string name="tour_draw_title">Draw</string>
     <string name="tour_draw_body">Paint, and add shapes, text and stickers.</string>
     <string name="tour_undo_title">Undo and redo</string>

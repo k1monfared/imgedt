@@ -131,4 +131,46 @@ public class PerspectiveCropTest {
         assertEquals(-6, cropView.getState().rotation, 1.0f);
         assertFalse(cropView.isLevel());
     }
+
+    @Test
+    public void resettingOneDialLeavesTheOthers() {
+        show(slanted());
+        cropView.beginTilt();
+        cropView.setTilt(CropView.VERTICAL, 20);
+        float tilted = cropView.getState().scale;
+        cropView.setFreeRotation(7);
+        cropView.beginTilt();
+        cropView.setTilt(CropView.SHEAR, 10);
+
+        cropView.resetDial(CropView.SHEAR);
+        assertEquals(0, cropView.getState().shear, 0f);
+        assertEquals(20, cropView.getState().vertical, 0f);
+        assertEquals(7, cropView.getState().rotation, 0.001f);
+
+        cropView.resetDial(0);
+        assertEquals(0, cropView.getState().rotation, 0.001f);
+        assertEquals(20, cropView.getState().vertical, 0f);
+        assertEquals("the zoom rotating needed goes too", tilted, cropView.getState().scale, 0.001f);
+
+        cropView.resetDial(CropView.VERTICAL);
+        assertFalse(cropView.hasChanges());
+    }
+
+    @Test
+    public void takingTheCornersAwayLeavesTheUntouchedPhoto() {
+        show(slanted());
+        assertTrue(cropView.flatten(new double[]{-240, -200, 220, -140, 160, 200, -180, 140}));
+        assertTrue(cropView.hasChanges());
+        cropView.resetCorners();
+        assertFalse(cropView.hasChanges());
+    }
+
+    @Test
+    public void takingTheCornersAwayBringsTheRotationBack() {
+        show(slanted());
+        cropView.setFreeRotation(5);
+        assertTrue(cropView.flatten(new double[]{-240, -200, 220, -140, 160, 200, -180, 140}));
+        cropView.resetCorners();
+        assertEquals(5, cropView.getState().rotation, 0.001f);
+    }
 }
