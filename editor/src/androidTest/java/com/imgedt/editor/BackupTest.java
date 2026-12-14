@@ -192,6 +192,15 @@ public class BackupTest {
     }
 
     @Test
+    public void aPhotoListedWithAnOldLengthIsStillFound() {
+        org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT < 30);
+        long[] now = PhotoHistory.fingerprint(ctx, photo);
+        java.util.Map<Long, List<Uri>> listed = new java.util.HashMap<>();
+        listed.put(now[0] - 300, new ArrayList<>(java.util.Collections.singletonList(photo)));
+        assertEquals(photo, Backup.find(ctx, now, new Backup.Photos(listed), new java.util.HashMap<>()));
+    }
+
+    @Test
     public void aPhotoThatIsNotThereIsCounted() throws Exception {
         byte[] zip = export(true);
         PhotoHistory.forget(ctx, photo);

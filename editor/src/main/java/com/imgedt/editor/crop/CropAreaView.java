@@ -88,7 +88,7 @@ public class CropAreaView extends View {
         gridPaint.setColor(0xB3FFFFFF);
         gridPaint.setStrokeWidth(dp(1f));
         finePaint.setColor(0x66FFFFFF);
-        finePaint.setStrokeWidth(dp(0.75f));
+        finePaint.setStrokeWidth(Math.max(1f, dp(0.75f))); // thinner than a pixel draws nothing
         shadePaint.setColor(0x40000000);
         shadePaint.setStrokeWidth(dp(2f));
     }

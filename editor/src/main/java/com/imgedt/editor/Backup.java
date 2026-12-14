@@ -4,6 +4,7 @@ import android.content.ContentUris;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 
@@ -123,10 +124,10 @@ public final class Backup {
         delete(work);
         try {
             List<Entry> entries = unpack(from, work);
-            Map<Long, List<Uri>> bySize = photosBySize(context);
+            Photos photos = new Photos(photosBySize(context));
             Map<Uri, long[]> seen = new HashMap<>();
             Result result = new Result();
-            for (Entry e : entries) restore(context, e, bySize, seen, result);
+            for (Entry e : entries) restore(context, e, photos, seen, result);
             return result;
         } finally {
             delete(work);
@@ -172,6 +173,17 @@ public final class Backup {
         return entries;
     }
 
+    /** The photos on this device by their length in bytes. */
+    static final class Photos {
+        Map<Long, List<Uri>> bySize;
+        /** True once every length was read from its file. */
+        private boolean measured;
+
+        Photos(Map<Long, List<Uri>> bySize) {
+            this.bySize = bySize;
+        }
+    }
+
     private static Map<Long, List<Uri>> photosBySize(Context context) {
         Map<Long, List<Uri>> out = new HashMap<>();
         try (Cursor c = context.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -181,9 +193,7 @@ public final class Backup {
                 Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0));
                 // A file just written can still be listed as empty: ask the file itself.
                 long size = c.getLong(1) > 0 ? c.getLong(1) : length(context, uri);
-                List<Uri> same = out.get(size);
-                if (same == null) out.put(size, same = new ArrayList<>());
-                same.add(uri);
+                add(out, size, uri);
             }
         }
         return out;
@@ -197,9 +207,34 @@ public final class Backup {
         }
     }
 
-    /** A photo whose bytes have this length and CRC, reading only those of that length. */
-    private static Uri find(Context context, long[] wanted, Map<Long, List<Uri>> bySize,
-                            Map<Uri, long[]> seen) {
+    /**
+     * A photo whose bytes have this length and CRC, reading only those of that length.
+     * Before Android 11 the listed length can stay as it was before the photo was
+     * written over, so when nothing matches, every length is read from its file once.
+     */
+    static Uri find(Context context, long[] wanted, Photos photos, Map<Uri, long[]> seen) {
+        Uri found = match(context, wanted, photos.bySize, seen);
+        if (found != null || photos.measured || Build.VERSION.SDK_INT >= 30) return found;
+        photos.measured = true;
+        Map<Long, List<Uri>> real = new HashMap<>();
+        for (Map.Entry<Long, List<Uri>> listed : photos.bySize.entrySet()) {
+            for (Uri uri : listed.getValue()) {
+                long size = length(context, uri);
+                add(real, size > 0 ? size : listed.getKey(), uri);
+            }
+        }
+        photos.bySize = real;
+        return match(context, wanted, real, seen);
+    }
+
+    private static void add(Map<Long, List<Uri>> bySize, long size, Uri uri) {
+        List<Uri> same = bySize.get(size);
+        if (same == null) bySize.put(size, same = new ArrayList<>());
+        same.add(uri);
+    }
+
+    private static Uri match(Context context, long[] wanted, Map<Long, List<Uri>> bySize,
+                             Map<Uri, long[]> seen) {
         List<Uri> same = bySize.get(wanted[0]);
         if (same == null) return null;
         for (Uri uri : same) {
@@ -214,13 +249,13 @@ public final class Backup {
         return null;
     }
 
-    private static void restore(Context context, Entry e, Map<Long, List<Uri>> bySize,
+    private static void restore(Context context, Entry e, Photos photos,
                                 Map<Uri, long[]> seen, Result result) throws IOException {
         boolean hasOriginal = new File(e.dir, "original").isFile();
-        Uri uri = find(context, e.written, bySize, seen);
+        Uri uri = find(context, e.written, photos, seen);
         boolean unedited = e.written[0] == e.unedited[0] && e.written[1] == e.unedited[1];
         if (uri == null && !unedited) {
-            uri = find(context, e.unedited, bySize, seen);
+            uri = find(context, e.unedited, photos, seen);
             unedited = uri != null;
         }
         if (uri == null) {
