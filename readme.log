@@ -134,7 +134,7 @@
 
 - Releases
     - APKs are published on GitHub Releases: https://github.com/k1monfared/imgedt/releases
-    - bash scripts/publish.sh tags the version, and GitHub Actions builds, signs and publishes the APK with that version's changelog
+    - bash scripts/publish.sh tests, builds and signs the version on the owner's computer (release.sh from the k1pp kit) and uploads the APK to a GitHub release. The signing key is never stored on GitHub
     - Versioning: Semantic versioning for versionName, monotonically increasing versionCode
     - Changelog: CHANGELOG.md follows the Keep a Changelog format
     - For automatic updates on your device, use Obtainium (https://github.com/ImranR98/Obtainium) pointed at this repo
@@ -238,7 +238,7 @@
         - publish.sh: Tags and publishes a release
     - .github/workflows/
         - build.yml: CI build, JVM tests and emulator tests on every push
-        - release.yml: Automated APK release on version tag
+        - prerelease.yml: Debug APK for test tags
     - CHANGELOG.md: Version history in Keep a Changelog format
     - LICENSE: GNU GPL v3.0
 

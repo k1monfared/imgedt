@@ -29,14 +29,15 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
-        // The release key is never in the repository. Without it a release build
-        // comes out unsigned, which is what F-Droid's build needs.
-        if (System.getenv('IMGEDT_KEYSTORE')) {
+        // The release key is never in the repository. The k1pp kit's release.sh passes
+        // it in. Without it a release build comes out unsigned, which is what F-Droid's
+        // build needs.
+        if (System.getenv('K1_KEYSTORE')) {
             release {
-                storeFile file(System.getenv('IMGEDT_KEYSTORE'))
-                storePassword System.getenv('IMGEDT_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('IMGEDT_KEY_ALIAS')
-                keyPassword System.getenv('IMGEDT_KEY_PASSWORD')
+                storeFile file(System.getenv('K1_KEYSTORE'))
+                storePassword System.getenv('K1_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('K1_KEY_ALIAS')
+                keyPassword System.getenv('K1_KEYSTORE_PASSWORD')
             }
         }
     }
@@ -61,6 +62,13 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.findByName('release')
+        }
+    }
+
+    // The name the release carries on GitHub, which the F-Droid recipe points at.
+    applicationVariants.all { variant ->
+        if (variant.buildType.name == 'release') {
+            variant.outputs.all { outputFileName = "ImgEdt-v${variant.versionName}.apk" }
         }
     }
 

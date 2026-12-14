@@ -199,7 +199,7 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 ### Releases
 
-APKs are published on [GitHub Releases](https://github.com/k1monfared/imgedt/releases). `bash scripts/publish.sh` tags the version in `app/build.gradle`, and GitHub Actions then builds, signs and publishes the APK with that version's notes from the changelog.
+APKs are published on [GitHub Releases](https://github.com/k1monfared/imgedt/releases). `bash scripts/publish.sh` tests, builds and signs the version in `app/build.gradle` on the owner's computer, using `release.sh` from the [k1pp](https://github.com/k1monfared/k1pp) kit, and uploads the APK to a GitHub release. The signing key is never stored on GitHub.
 
 For automatic updates on your device, use [Obtainium](https://github.com/ImranR98/Obtainium) pointed at this repository.
 
@@ -317,7 +317,7 @@ imgedt/
 │   └── wiki/                           # Built documentation pages
 ├── .github/workflows/
 │   ├── build.yml                       # CI: build, tests and emulator tests on every push
-│   └── release.yml                     # CD: APK release on version tag
+│   └── prerelease.yml                  # Debug APK for test tags
 ├── CHANGELOG.md
 └── LICENSE                             # GNU GPL v3.0
 ```

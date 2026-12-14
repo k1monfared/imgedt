@@ -92,6 +92,7 @@
         - 2026-12-14: Perspective correction: vertical, horizontal and shear dials, four dragged corners, and Auto from the photo's lines. New icon
         - 2026-12-14: Each crop tool resets by itself, tools in effect are blue, Straighten renamed to Rotate
         - 2026-12-14: About and Support sections from the shared kit; docs, web page and store files brought up to 0.5.0
+        - 2026-12-14: Releases are signed on this computer with the k1pp kit, no longer on GitHub
 
 - Notes
     - License: GPL v3

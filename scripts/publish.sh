@@ -1,58 +1,42 @@
 #!/usr/bin/env bash
-# Publishes a release: pushes full-editor, fast-forwards master (which serves the
-# web page), tags the version in app/build.gradle so GitHub builds the signed APK,
-# and writes the F-Droid recipe. Safe to run again if it stops partway.
-#
-# The first run creates the release key at $IMGEDT_KEY. Keep a copy of that file
-# and its password somewhere safe: without them no update can ever be installed
-# over an earlier release.
+# Publishes a release: tests, builds and signs on this computer with the k1pp kit's
+# release.sh, pushes full-editor, fast-forwards master (which serves the web page),
+# tags the version in app/build.gradle, uploads the APK to a GitHub release and
+# writes the F-Droid recipe. The signing key and its password never leave this computer.
 set -euo pipefail
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 REPO=k1monfared/imgedt
-KEY="${IMGEDT_KEY:-$HOME/.config/imgedt/release.jks}"
-ALIAS=imgedt
+RELEASE="${K1PP:-$HOME/public/k1pp}/scripts/release.sh"
 VERSION=$(sed -n 's/.*versionName "\(.*\)"/\1/p' app/build.gradle)
 CODE=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
+FINGERPRINT=$(sed -n 's/^EXPECTED_SHA256=//p' k1pp.app.env)
 TAG="v$VERSION"
 
+[ -f "$RELEASE" ] || { echo "No release.sh at $RELEASE. Set K1PP to the kit's folder."; exit 1; }
 [ "$(git branch --show-current)" = full-editor ] || { echo "Switch to full-editor first."; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Commit or set aside your changes first."; exit 1; }
 git fetch origin
 git merge-base --is-ancestor origin/master HEAD || { echo "master has commits that full-editor lacks. Merge them first."; exit 1; }
 
-if [ -f "$KEY" ]; then
-    read -rsp "Password of $KEY: " PASSWORD; echo
-    PASSWORD="$PASSWORD" keytool -list -keystore "$KEY" -storepass:env PASSWORD >/dev/null
+if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+    echo "$TAG is already released, only finishing the F-Droid recipe."
 else
-    echo "Creating the release key at $KEY"
-    read -rsp "Choose a password (at least 6 characters): " PASSWORD; echo
-    read -rsp "Type it again: " AGAIN; echo
-    [ "$PASSWORD" = "$AGAIN" ] && [ ${#PASSWORD} -ge 6 ] || { echo "Passwords differ or are too short."; exit 1; }
-    mkdir -p "$(dirname "$KEY")"
-    chmod 700 "$(dirname "$KEY")"
-    PASSWORD="$PASSWORD" keytool -genkeypair -storetype PKCS12 -keystore "$KEY" -alias "$ALIAS" \
-        -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=ImgEdt" \
-        -storepass:env PASSWORD -keypass:env PASSWORD
-    chmod 600 "$KEY"
+    if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+        echo "Tag $TAG exists without a release. Remove it (git tag -d $TAG, and on GitHub) and run again."
+        exit 1
+    fi
+    ./gradlew -q testDebugUnitTest
+    bash "$RELEASE" --dry-run   # key check, build and signature check before anything is pushed
+    git push origin full-editor
+    git push origin full-editor:master
+    bash "$RELEASE" --publish
 fi
 
-base64 -w0 "$KEY" | gh secret set KEYSTORE_BASE64 -R "$REPO"
-printf %s "$PASSWORD" | gh secret set KEYSTORE_PASSWORD -R "$REPO"
-printf %s "$PASSWORD" | gh secret set KEY_PASSWORD -R "$REPO"
-printf %s "$ALIAS" | gh secret set KEY_ALIAS -R "$REPO"
-
-git push origin full-editor
-git push origin full-editor:master
-
-git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag -a "$TAG" -m "ImgEdt $VERSION"
-git push origin "$TAG"
-
-FINGERPRINT=$(PASSWORD="$PASSWORD" keytool -exportcert -keystore "$KEY" -alias "$ALIAS" \
-    -storepass:env PASSWORD | sha256sum | cut -d' ' -f1)
 COMMIT=$(git rev-parse "$TAG^{commit}")
 mkdir -p fdroid
-cat > fdroid/com.imgedt.app.yml <<EOF
+cat > fdroid/com.imgedt.app.yml <<YML
 Categories:
   - Gallery
   - Graphics
@@ -84,7 +68,7 @@ AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+\$
 CurrentVersion: $VERSION
 CurrentVersionCode: $CODE
-EOF
+YML
 git add fdroid/com.imgedt.app.yml
 git diff --cached --quiet || git commit -m "F-Droid recipe for $VERSION"
 git push origin full-editor
@@ -93,6 +77,4 @@ git push origin full-editor:master
 gh repo edit "$REPO" --description "Photo editor and gallery for Android with full undo history. No ads, no tracking."
 
 echo
-echo "Done. GitHub is now building $TAG: https://github.com/$REPO/actions"
-echo "When it finishes, the APK is at https://github.com/$REPO/releases/latest"
-echo "Back up $KEY and its password now."
+echo "Done: https://github.com/$REPO/releases/latest"
