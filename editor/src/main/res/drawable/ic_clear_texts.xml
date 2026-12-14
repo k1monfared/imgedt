@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- A letter T with a cross -->
+    <path android:fillColor="#FFFFFF" android:pathData="M3,4h14v3h-5.500v12h-3V7H3z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M15,15l6,6M21,15l-6,6" />
+</vector>

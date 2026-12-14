@@ -27,7 +27,7 @@ public class TintToolRow extends FrameLayout {
         this.colors = colors;
         this.current = selected;
 
-        TextView nameView = new TextView(context);
+        TextView nameView = new Label(context);
         nameView.setGravity(Gravity.RIGHT);
         nameView.setTextColor(0xFFFFFFFF);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);

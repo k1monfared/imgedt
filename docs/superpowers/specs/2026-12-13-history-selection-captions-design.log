@@ -1,0 +1,105 @@
+- ImgEdt design: history, selection, captions, delete and the original parity (2026-12-13, approved)
+    - Why
+        - Editing photos should feel like the original: pick, edit, caption, share, with nothing to save by hand
+        - Every change can be undone and redone, at any later time
+        - ImgEdt also manages the photos to some extent: copy and delete
+    - Goals
+        - Full edit history per photo, with undo and redo
+        - No Save button and no save prompt
+        - selection circles, edit bubble and captions
+        - Save a copy and delete
+        - The the original gestures that ImgEdt lacks
+    - Not goals
+        - Sending, chats, timers, send quality, video and masks
+        - Copying code: its app was read only to learn how it behaves
+    - Approaches to history
+        - A, a list of states (chosen)
+            - Each step records the settings, plus the crop or drawing when that changed
+            - Fits the current editor and stays small except for crops and drawings
+        - B, a list of actions replayed from the original
+            - Smallest on disk, but crop and draw would need rebuilding
+        - C, a picture per step
+            - Simplest, but fills the phone quickly
+    - History and saving
+        - A step is one slider release, curve change, blur change, crop, rotate, stroke, shape, sticker or text change
+        - Drawings are stored as strokes and objects, so they stay editable after the app closes
+            - A crop still flattens earlier drawings, and undoing the crop brings the editable ones back
+        - Unchanged layers are shared between steps, not stored again
+        - No limit on the number of steps
+        - Undo and Redo sit in the editor's top bar and survive closing the app
+        - A new change after an undo drops the steps ahead of it
+        - Original stays: it returns to the first step, as one more step that can be undone
+        - The photo file is written when you swipe away, go back, share or leave the app
+            - Writing happens in the background, so a swipe doesn't wait for it
+            - A save that fails is reported, and the edit is kept and retried
+        - Without permission to overwrite, or for formats that can't be written back, the first edit makes a copy and later edits go into that copy
+        - Photos already edited keep their original, and their history starts with two steps: original and current
+        - If another app changes a photo, its history no longer fits and a new one starts, as today
+        - History lives inside the app: uninstalling loses undo, and the photos stay as last saved
+    - Save a copy
+        - In the editor's menu, and for several picked photos in the gallery
+        - No name prompt
+        - beach.jpg gives beach-e1.jpg, then beach-e2.jpg
+        - A copy of beach-e1.jpg gives beach-e2.jpg, not beach-e1-e1.jpg
+        - The number goes up until the name is free
+        - The copy goes in the original's folder, with the caption, and starts with an empty history
+    - Gallery
+        - Every photo always has a circle at the top right
+            - Empty when not picked, blue with its pick number when picked
+            - The Select button goes away
+        - Tap the circle to pick, tap the photo to edit
+        - Slide a finger across circles to pick or unpick a run of photos
+        - With photos picked, a bar shows the count with Share, Save a copy, Delete and Cancel
+        - Albums and the date handle stay as they are
+    - Editor
+        - Layout
+            - Top: back, Undo, Redo, menu, pick count, circle
+            - Middle: the photo
+            - Then: caption field, "Add a caption..."
+            - Bottom: one rounded horizontal bubble with Crop, Text and stickers, Draw, Adjust
+            - The Done and Cancel icons go away
+            - The menu holds Share, Save a copy, Original and Delete
+        - Picking
+            - Opened from picked photos: swiping moves through those only
+            - Opened by tapping one photo: swiping moves through the whole album
+            - The circle shows a blue check when the photo is picked, and tapping it picks or unpicks
+            - The count sits beside the circle, and tapping it shows a strip of the picked photos
+            - Unpicking a photo keeps it on screen, so it can be picked again
+            - Share sends the picked photos, or the one on screen if none is picked
+            - The separate several photos screen, with Edit and Remove, goes away
+            - Photos shared into ImgEdt from other apps open in this editor, and edits to them make copies
+        - Gestures
+            - Pinch or double tap to zoom, and drag to move around while zoomed
+            - Swipe left or right to change photo, only when not zoomed
+            - Swipe down to close
+            - Tap to hide or show the controls
+            - Press and hold still shows the original
+    - Captions
+        - One per photo, typed in the editor, up to 1024 characters
+        - Kept in the app for every format, never written into the photo file
+        - A copy carries its source's caption
+        - Uninstalling ImgEdt loses captions
+        - Sharing one photo also sends the caption as text
+        - Sharing several sends the files only
+        - Caption changes are steps in the history
+    - Delete
+        - From the editor's menu, or the gallery bar for several photos, always with a confirmation
+        - Android 11 and later: the photo goes to the system trash and can be restored for about 30 days
+            - Its history is kept until the photo is gone for good
+        - Older Android: deleted at once, and the confirmation says it can't be undone
+        - An edited photo offers two choices
+            - Delete photo: the photo, with its history
+            - Delete original and history: keeps the photo as it looks now, and can't be undone
+        - A copy is its own photo, and deleting it leaves the source alone
+    - Build order, each step ending in an installable APK
+        - 1: history, undo, redo, saving by itself, Save a copy
+        - 2: selection circles, the merged editor and the edit bubble
+        - 3: captions
+        - 4: delete
+        - 5: zoom, swipe down, tap to hide, slide to pick
+    - Testing
+        - Unit tests for the history list, copy names and pick order
+        - Device tests for saving, restoring history, captions and delete
+        - Gestures checked on the emulator, then by you on the phone
+    - Left to the builder
+        - The on disk format of history, spacing, icons and animation timing

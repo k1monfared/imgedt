@@ -1,5 +1,6 @@
 package com.imgedt.editor.crop;
 
+import com.imgedt.editor.Label;
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -30,7 +31,7 @@ public class CropActivity extends Activity {
     private CropView cropView;
     private CropAreaView areaView;
     private CropRotationWheel rotationWheel;
-    private ImageView expandBtn, mirrorBtn, rotateBtn;
+    private ImageView expandBtn, mirrorBtn, flipBtn, rotateBtn;
     private LinearLayout aspectRow;
     private Bitmap displayBitmap;
     private EditSession session;
@@ -99,19 +100,19 @@ public class CropActivity extends Activity {
             }
         });
         FrameLayout.LayoutParams wheelLp = new FrameLayout.LayoutParams(
-                Math.min(getResources().getDisplayMetrics().widthPixels, dp(400)),
-                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        // Room for the two flips on one side, and the same on the other to stay centred.
+        wheelLp.leftMargin = wheelLp.rightMargin = dp(96);
         wheelRow.addView(rotationWheel, wheelLp);
 
-        ImageView mirrorBtn = Ui.iconButton(this, R.drawable.ic_crop_mirror);
-        mirrorBtn.setContentDescription("Mirror");
-        mirrorBtn.setOnClickListener(v -> {
-            cropView.mirror();
-            refreshWheelButtons();
-        });
-        this.mirrorBtn = mirrorBtn;
-        wheelRow.addView(mirrorBtn, new FrameLayout.LayoutParams(dp(70), dp(64),
+        mirrorBtn = flipButton(R.drawable.ic_crop_mirror, "Flip left to right", () -> cropView.flipHorizontal());
+        wheelRow.addView(mirrorBtn, new FrameLayout.LayoutParams(dp(48), dp(64),
                 Gravity.LEFT | Gravity.CENTER_VERTICAL));
+        flipBtn = flipButton(R.drawable.ic_crop_flip, "Flip top to bottom", () -> cropView.flipVertical());
+        FrameLayout.LayoutParams flipLp = new FrameLayout.LayoutParams(dp(48), dp(64),
+                Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        flipLp.leftMargin = dp(48);
+        wheelRow.addView(flipBtn, flipLp);
 
         ImageView rotate90Btn = Ui.iconButton(this, R.drawable.ic_crop_rotate);
         rotate90Btn.setContentDescription("Rotate 90 degrees");
@@ -134,7 +135,7 @@ public class CropActivity extends Activity {
         aspectRow.setPadding(dp(8), 0, dp(8), 0);
         for (int i = 0; i < ASPECT_NAMES.length; i++) {
             final int index = i;
-            TextView btn = new TextView(this);
+            TextView btn = new Label(this);
             btn.setText(ASPECT_NAMES[i]);
             btn.setTextColor(i == 0 ? Ui.ACCENT : Color.WHITE);
             btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -197,6 +198,18 @@ public class CropActivity extends Activity {
         });
     }
 
+    private ImageView flipButton(int icon, String name, Runnable flip) {
+        ImageView button = Ui.iconButton(this, icon);
+        button.setContentDescription(name);
+        button.setOnClickListener(v -> {
+            flip.run();
+            CropState s = cropView.getState();
+            if (s != null) rotationWheel.setAngle(s.rotation); // the tilt flips too
+            refreshWheelButtons();
+        });
+        return button;
+    }
+
     private float photoAspect() {
         CropState s = cropView.getState();
         if (s == null) return (float) displayBitmap.getWidth() / displayBitmap.getHeight();
@@ -209,6 +222,7 @@ public class CropActivity extends Activity {
         areaView.setLockedAspectRatio(ratio);
         areaView.calculateInitialRect(ratio > 0 ? ratio : photoAspect());
         RectF cropRect = areaView.getCropRect();
+        rotationWheel.setAngle(0); // a new shape starts level
         cropView.resetToFit(cropRect);
         for (int i = 0; i < aspectRow.getChildCount(); i++) {
             ((TextView) aspectRow.getChildAt(i)).setTextColor(i == index ? Ui.ACCENT : Color.WHITE);
@@ -223,6 +237,8 @@ public class CropActivity extends Activity {
         if (s != null) {
             s.orientation = 0;
             s.mirrored = false;
+            s.flippedH = s.flippedV = false;
+            s.quarterTurns = 0;
         }
         selectAspect(0);
         refreshWheelButtons();
@@ -231,8 +247,9 @@ public class CropActivity extends Activity {
     /** As in the original, mirror and rotate turn blue while they are in effect. */
     private void refreshWheelButtons() {
         CropState s = cropView.getState();
-        Ui.tint(mirrorBtn, s != null && s.mirrored);
-        Ui.tint(rotateBtn, s != null && s.orientation % 360 != 0);
+        Ui.tint(mirrorBtn, s != null && s.flippedH);
+        Ui.tint(flipBtn, s != null && s.flippedV);
+        Ui.tint(rotateBtn, s != null && s.quarterTurns != 0);
     }
 
     private void applyCrop() {

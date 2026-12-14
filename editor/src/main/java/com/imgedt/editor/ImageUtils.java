@@ -1,5 +1,7 @@
 package com.imgedt.editor;
 
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -28,6 +30,20 @@ import java.util.Map;
  * Uses only platform APIs (no AndroidX) to keep the app small.
  */
 public final class ImageUtils {
+
+    /**
+     * Android blanks the location in a photo's data unless the original is asked for.
+     * Anything that reads bytes to keep or to write back must go through this.
+     */
+    static Uri unredacted(Context context, Uri uri) {
+        if (Build.VERSION.SDK_INT >= 29 && PhotoWriter.isMediaStore(uri)
+                && uri.getPath() != null && uri.getPath().startsWith("/external")
+                && context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                == PackageManager.PERMISSION_GRANTED) {
+            return MediaStore.setRequireOriginal(uri);
+        }
+        return uri;
+    }
 
     /**
      * Longest side we decode to. Large enough for full quality on phones,

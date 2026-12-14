@@ -17,7 +17,7 @@
     - Build system: Gradle 8.7 with Android Gradle Plugin 8.6.1
     - Rendering: OpenGL ES 2.0 via EGL on a dedicated HandlerThread
     - Architecture: Two-module Gradle project
-        - app/ (com.imgedt.app): Gallery, multi-select, sharing several photos, receiving shared photos. Launches the editor.
+        - app/ (com.imgedt.app): Gallery, picking several photos, receiving shared photos. Launches the editor.
         - editor/ (com.imgedt.editor): The editor library. Contains all editing logic, UI, and shaders. Designed to eventually be distributed as an AAR.
     - Filter pipeline:
         - Source bitmap is uploaded as a GL texture, scaled to the preview size
@@ -58,7 +58,7 @@
     - Crop and Rotate:
         - [x] 13 aspect ratios (Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16)
         - [x] straightening wheel (-45 to +45 degrees) with mirror and 90-degree turns beside it
-        - [x] Horizontal mirror
+        - [x] Flip left to right and top to bottom
         - [x] Expand mode toggle (allow black areas vs. zoom to fill)
         - [x] Pinch-to-zoom and pan
         - [x] Full reset
@@ -69,23 +69,30 @@
         - [x] Text with four styles, four fonts and three alignments
         - [x] Emoji stickers
         - [x] Move, resize, turn, mirror and delete shapes, text and stickers until Done
+        - [x] Handles and two fingers to resize and turn text; separate clear-drawings and delete-texts icons
         - [x] 14-color palette and custom color picker
         - [x] Unlimited undo and redo; drawings stay editable when Draw opens again (until a crop)
         - [x] Drawings on their own layer, never recolored by adjustments
     - App:
-        - [x] Gallery of all photos with albums, newest first
+        - [x] Gallery by date taken: Browse (folders), Albums or All photos; pinch for 2 to 6 across
+        - [x] Select whole albums or folders, up to 1000 photos
+        - [x] Edit several photos together, with undo and redo
+        - [x] Drag picked thumbnails to reorder
+        - [x] Move picked photos to a folder or new album
+        - [x] Copy a photo's adjustments and paste them onto one or many, with undo and redo
         - [x] Tap a photo to edit it; pencil mark on edited photos
-        - [x] Select picks several photos with numbered checks in tap order; share several at once
+        - [x] Long press starts picking, then circles pick several, by tap or slide; share, copy or delete them
+        - [x] Settings tab: "Media management", also suggested on first run, first save and first delete
         - [x] Review screen for several photos: edit each, remove, share all, save edited ones
         - [x] Receives one or several photos from other apps (Share, Edit, Open with)
         - [x] System photo picker as a no-permission fallback
         - [x] Photo access only for the gallery grid, asked once; works without it
-        - [x] Done or Back saves over the original photo; the original is kept in the app so the edit stays adjustable and Original restores it
+        - [x] Edits save by themselves; the original and every step are kept, so undo and redo work at any later time
         - [x] Swipe left or right in the editor to go to the next or previous photo
         - [x] Date handle on the gallery's right edge for fast scrolling by month
         - [x] Saving asks once: Media management on Android 12+, storage access on Android 10 (Android 11 asks per photo)
         - [x] Share the edited photo
-        - [x] Unsaved edit survives Android closing the app
+        - [x] Captions, save a copy, delete, zoom, swipe down to close
         - [x] No network permission, no runtime libraries
     - Not included yet:
         - [] Skin smoothing and blur brush
@@ -165,15 +172,15 @@
 - Project Structure
     - app/
         - src/main/java/com/imgedt/app/
-            - MainActivity.java: Gallery grid, albums, multi-select, share
-            - SelectionActivity.java: Review, edit, share or save several photos; receives shared photos
-            - gallery/: MediaStore query, albums, selection order, thumbnails, date handle
+            - MainActivity.java: Gallery grid, views, picking, share, move, paste, delete, settings
+            - SelectionActivity.java: Receives photos shared from other apps
+            - gallery/: MediaStore query, folders, thumbnails, date handle
         - src/main/res/: App resources (icon, strings, styles)
         - build.gradle: App module config (applicationId, version)
     - editor/
         - src/main/java/com/imgedt/editor/
             - EditorActivity.java: Main editor: Adjust, Blur, Curves, save over the original, share
-            - PhotoHistory.java: Keeps each edited photo's original and edit in app storage
+            - PhotoHistory.java: Keeps each photo's original and history in app storage
             - PhotoWriter.java: Writes over a photo, asking Android for consent when needed
             - PhotoNavigator.java: The gallery's order, for swiping to the next or previous photo
             - ToolSlider.java, TuneToolRow.java, TintToolRow.java, RadioDot.java: controls

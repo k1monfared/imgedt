@@ -1,5 +1,6 @@
 package com.imgedt.app.gallery;
 
+import com.imgedt.editor.Label;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -13,7 +14,7 @@ import com.imgedt.editor.Ui;
 
 /**
  * A square grid cell: the thumbnail, a small pencil mark on photos edited in the app,
- * and numbered selection circle, which shows only while picking photos.
+ * and numbered selection circle, which shows only once a photo is picked.
  */
 public final class PhotoCell extends FrameLayout {
 
@@ -52,7 +53,7 @@ public final class PhotoCell extends FrameLayout {
 
         int size = Ui.dp(context, 24);
         int pad = Ui.dp(context, 6);
-        check = new TextView(context);
+        check = new Label(context);
         check.setGravity(Gravity.CENTER);
         check.setTextColor(Color.WHITE);
         check.setTextSize(12);

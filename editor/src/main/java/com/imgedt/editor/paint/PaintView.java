@@ -12,6 +12,7 @@ import android.os.Build;
 import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -66,9 +67,17 @@ public class PaintView extends View {
     private DrawOp.Entity selected;
     private boolean movingEntity;
     private boolean movedSinceDown;
+    /** The touch that selected the entity: lifting it isn't a tap on the selection. */
+    private boolean justSelected;
     private float lastX, lastY;
     private float startDist, startAngle, startSize, startRotation;
     private boolean twoFinger;
+    /** Dragging one of the round handles on the selection. */
+    private boolean onHandle;
+    /** A finger is down outside the selection: a tap lets it go, two fingers change it. */
+    private boolean pendingDeselect;
+    private float downViewX, downViewY;
+    private boolean droppedFlatDrawings;
 
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -120,6 +129,7 @@ public class PaintView extends View {
         redo.clear();
         selected = null;
         modified = false;
+        droppedFlatDrawings = false;
         updateMatrix();
         cacheDirty = true;
         invalidate();
@@ -214,6 +224,49 @@ public class PaintView extends View {
     public void clearAll() {
         if (ops.isEmpty()) return;
         ops.clear();
+        redo.clear();
+        select(null);
+        changed();
+    }
+
+    public boolean hasTexts() {
+        for (DrawOp op : ops) {
+            if (op instanceof DrawOp.Text) return true;
+        }
+        return false;
+    }
+
+    /** Lines, shapes and stickers, including those a crop made part of the picture. */
+    public boolean hasDrawings() {
+        if (existingOverlay != null) return true;
+        for (DrawOp op : ops) {
+            if (!(op instanceof DrawOp.Text)) return true;
+        }
+        return false;
+    }
+
+    public void clearTexts() {
+        if (hasTexts()) clear(true);
+    }
+
+    public void clearDrawings() {
+        if (!hasDrawings()) return;
+        if (existingOverlay != null) {
+            existingOverlay = null;
+            droppedFlatDrawings = true;
+        }
+        clear(false);
+    }
+
+    /** True once {@link #clearDrawings} removed drawings that were flattened earlier. */
+    public boolean droppedFlatDrawings() {
+        return droppedFlatDrawings;
+    }
+
+    private void clear(boolean texts) {
+        for (int i = ops.size() - 1; i >= 0; i--) {
+            if (ops.get(i) instanceof DrawOp.Text == texts) ops.remove(i);
+        }
         redo.clear();
         select(null);
         changed();
@@ -375,6 +428,61 @@ public class PaintView extends View {
         framePaint.setStrokeWidth(dp(1.5f) / viewScale);
         canvas.drawRect(-size[0] / 2 - pad, -size[1] / 2 - pad, size[0] / 2 + pad, size[1] / 2 + pad, framePaint);
         canvas.restore();
+
+        Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (float[] h : handles()) {
+            dot.setColor(Color.WHITE);
+            canvas.drawCircle(h[0], h[1], dp(7), dot);
+            dot.setColor(0xFF3DADEE);
+            canvas.drawCircle(h[0], h[1], dp(5), dot);
+        }
+    }
+
+    /** Where the selection's two handles are on screen: at its left and right sides. */
+    float[][] handles() {
+        float[] size = OverlayPainter.measure(selected);
+        double turn = Math.toRadians(selected.rotation);
+        float reach = size[0] / 2 + dp(6) / viewScale;
+        float[][] out = new float[2][];
+        for (int i = 0; i < 2; i++) {
+            float side = i == 0 ? -reach : reach;
+            float[] at = {selected.cx + (float) (side * Math.cos(turn)), selected.cy + (float) (side * Math.sin(turn))};
+            photoToView.mapPoints(at);
+            out[i] = at;
+        }
+        return out;
+    }
+
+    private boolean onAHandle(float x, float y) {
+        if (selected == null) return false;
+        for (float[] h : handles()) {
+            if (Math.hypot(x - h[0], y - h[1]) <= dp(22)) return true;
+        }
+        return false;
+    }
+
+    /** Sizes and turns the selection by how far and which way the fingers have gone. */
+    private void transform(float distance, float angle) {
+        if (startDist > 0) {
+            float maxSize = Math.max(photoWidth, photoHeight);
+            selected.size = Math.max(8f, Math.min(maxSize, startSize * distance / startDist));
+        }
+        selected.rotation = startRotation + (angle - startAngle);
+    }
+
+    private void startTransform(float distance, float angle) {
+        startDist = distance;
+        startAngle = angle;
+        startSize = selected.size;
+        startRotation = selected.rotation;
+    }
+
+    private float fromCentre(float x, float y) {
+        return (float) Math.hypot(x - selected.cx, y - selected.cy);
+    }
+
+    private float aroundCentre(float x, float y) {
+        return (float) Math.toDegrees(Math.atan2(y - selected.cy, x - selected.cx));
     }
 
     // ----------------------------------------------------------------- touch
@@ -406,19 +514,27 @@ public class PaintView extends View {
             case MotionEvent.ACTION_DOWN: {
                 movedSinceDown = false;
                 twoFinger = false;
+                onHandle = false;
+                pendingDeselect = false;
+                movingEntity = false;
+                downViewX = event.getX();
+                downViewY = event.getY();
+                if (onAHandle(event.getX(), event.getY())) {
+                    onHandle = true;
+                    startTransform(fromCentre(p[0], p[1]), aroundCentre(p[0], p[1]));
+                    return true;
+                }
                 DrawOp.Entity hit = entityAt(p[0], p[1]);
                 if (hit != null) {
-                    boolean wasSelected = hit == selected;
+                    justSelected = hit != selected;
                     select(hit);
                     movingEntity = true;
-                    movedSinceDown = !wasSelected; // a first tap only selects
                     lastX = p[0];
                     lastY = p[1];
                     return true;
                 }
-                movingEntity = false;
                 if (selected != null) {
-                    select(null);
+                    pendingDeselect = true;
                     return true;
                 }
                 startDrawing(p[0], p[1]);
@@ -430,30 +546,38 @@ public class PaintView extends View {
                         current = null; // a second finger cancels the stroke
                         invalidate();
                     }
+                    pendingDeselect = false;
+                    if (selected == null) {
+                        float[] mid = toPhoto((event.getX(0) + event.getX(1)) / 2,
+                                (event.getY(0) + event.getY(1)) / 2);
+                        DrawOp.Entity between = entityAt(mid[0], mid[1]);
+                        if (between != null) select(between);
+                    }
                     if (selected != null) {
                         twoFinger = true;
                         movingEntity = true;
-                        startDist = pointerDistance(event);
-                        startAngle = pointerAngle(event);
-                        startSize = selected.size;
-                        startRotation = selected.rotation;
+                        startTransform(pointerDistance(event), pointerAngle(event));
                     }
                 }
                 return true;
-            case MotionEvent.ACTION_MOVE:
-                if (movingEntity && selected != null) {
+            case MotionEvent.ACTION_MOVE: {
+                boolean far = Math.hypot(event.getX() - downViewX, event.getY() - downViewY)
+                        > ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (onHandle && selected != null) {
+                    // The finger's distance is in photo pixels, as the text's size is.
+                    transform(fromCentre(p[0], p[1]), aroundCentre(p[0], p[1]));
+                    modified = true;
+                    invalidate();
+                } else if (movingEntity && selected != null) {
                     if (twoFinger && event.getPointerCount() >= 2) {
-                        float d = pointerDistance(event);
-                        if (startDist > 0) {
-                            float maxSize = Math.max(photoWidth, photoHeight);
-                            selected.size = Math.max(8f, Math.min(maxSize, startSize * d / startDist));
-                        }
-                        selected.rotation = startRotation + (pointerAngle(event) - startAngle);
-                    } else if (!twoFinger) {
+                        transform(pointerDistance(event), pointerAngle(event));
+                    } else if (!twoFinger && (movedSinceDown || far)) {
                         selected.cx += p[0] - lastX;
                         selected.cy += p[1] - lastY;
                         lastX = p[0];
                         lastY = p[1];
+                    } else {
+                        return true; // still a tap
                     }
                     movedSinceDown = true;
                     modified = true;
@@ -467,6 +591,7 @@ public class PaintView extends View {
                     invalidate();
                 }
                 return true;
+            }
             case MotionEvent.ACTION_POINTER_UP:
                 if (twoFinger && event.getPointerCount() <= 2) {
                     twoFinger = false;
@@ -474,14 +599,22 @@ public class PaintView extends View {
                 }
                 return true;
             case MotionEvent.ACTION_UP:
-                if (movingEntity && selected != null && !movedSinceDown && listener != null) {
+                if (pendingDeselect) {
+                    pendingDeselect = false;
+                    select(null);
+                    return true;
+                }
+                if (movingEntity && selected != null && !movedSinceDown && !justSelected && listener != null) {
                     listener.onEntityTapped(selected);
                 }
                 movingEntity = false;
                 twoFinger = false;
+                onHandle = false;
                 finishDrawing();
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                onHandle = false;
+                pendingDeselect = false;
                 movingEntity = false;
                 twoFinger = false;
                 current = null;

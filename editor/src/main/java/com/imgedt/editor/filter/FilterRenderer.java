@@ -197,6 +197,9 @@ public class FilterRenderer {
             deleteTargets(previewTargets);
             previewTargets = createTargets(width, height);
             uploadPreviewTextures();
+            // The first frame after a resize still goes into a buffer of the old size,
+            // where it shows as a smaller copy over the last picture. The second fits.
+            draw();
             draw();
         });
     }

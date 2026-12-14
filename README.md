@@ -51,7 +51,7 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 ### Crop and Rotate
 
 - 13 aspect ratios: Free, Original, Square, 3:2, 2:3, 4:3, 3:4, 5:4, 4:5, 7:5, 5:7, 16:9, 9:16
-- straightening wheel, from -45 to +45 degrees, with mirror at its left and 90-degree turns at its right
+- straightening wheel, from -45 to +45 degrees, with flips left to right and top to bottom at its left and 90-degree turns at its right
 - Expand mode: allow black areas when rotating, or zoom to fill the frame
 - Pinch-to-zoom and pan
 - Full reset
@@ -63,7 +63,8 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 - Shapes: rectangle, ellipse, star and arrow, outlined or filled
 - Text with four styles (plain, outline, frame, soft frame), four fonts and three alignments
 - Emoji stickers
-- Shapes, text and stickers can be moved, resized, turned, mirrored and deleted until you press Done
+- Shapes, text and stickers can be moved, resized, turned, mirrored and deleted until you press Done. Text and stickers have two handles, and two fingers also resize and turn them
+- Tap selected text to edit it. Separate icons clear all drawings or delete all texts
 - 14-color palette plus a custom color picker; the circle in the tool row and the brush icon show the color in use
 - Size set with wedge slider on the left edge, with a preview dot while you drag
 - Unlimited undo and redo, and everything drawn stays editable when you open Draw again (until a crop)
@@ -71,18 +72,23 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 
 ### App
 
-- Gallery of your photos, newest first, with albums
+- Gallery of your photos by date taken, in three views: Browse (folders), Albums side by side, or All photos. Pinch to show 2 to 6 across
+- Select whole albums, then edit, move, delete or share their photos
+- Edit together: adjust several picked photos at once, previewing each, with undo and redo
+- Move picked photos to a folder or a new album. These are real folders under Pictures, so other apps see them too
+- Copy a photo's adjustments, tints, blur and curves, and paste them onto one photo from the editor or onto many from the gallery, with undo and redo. Crop and drawings are not copied
 - Tap a photo to edit it; a pencil mark shows the photos you've edited
-- Swipe left or right in the editor to save the photo and move to the next or previous one
+- Long press a photo to start picking, then tap circles or slide across several. Share them, save copies or delete them. In the editor, drag the picked thumbnails to reorder them
+- A Settings tab, for turning on Android's "Media management" so saving and deleting do not ask each time
+- Edits save by themselves when you leave a photo. There is no Save button (JPEG quality 95, PNG and WebP keep their type). Edited files keep the date taken and camera but not the location
+- The original and every step are kept in the app, so Undo and Redo work at any later time and Original brings the untouched photo back
+- Save a copy makes a new photo named after the original with -e1, -e2 and so on. Types that can't be rewritten, such as HEIC, photos shared from other apps, and a refused save all go into a copy
+- A caption for each photo, kept in the app and never written into the file. Uninstalling the app loses captions and history
+- Delete photos (Android 11 and later move them to the trash)
+- Swipe left or right for the next photo, swipe down to close, pinch or double tap to zoom, hold to see the original, tap to hide the controls
 - Drag the date handle on the right edge to jump through the gallery by month
-- Select (or a long press) picks several photos, with numbered checks in the order you tap them
-- Share several photos at once, or open them all to review, edit each one, drop some, then share or save
-- Receives one or several photos shared from other apps (Share, Edit, Open with); one photo opens straight in the editor
+- Receives one or several photos shared from other apps (Share, Edit, Open with)
 - Without photo access, "Choose photos" opens the system photo picker, which needs no permission
-- Done or Back saves the edit over the original photo (JPEG quality 95, PNG and WebP keep their type), keeping the date taken and camera but not the location. Other types, such as HEIC, are saved as a copy
-- The original is kept in the app, so opening an edited photo brings the edit back with every slider still adjustable, and Original puts the photo back exactly as it was. Android 12 and later offer "Media management" once so edits save without asking; Android 10 asks once for storage access; Android 11 asks once per photo
-- Share the edited photo straight to another app from the editor's share icon
-- An unsaved edit survives Android closing the app in the background
 - No network permission, no ads, no tracking
 - No runtime libraries: only the Android platform
 
@@ -99,8 +105,9 @@ Sliders in order. Changes appear instantly as you drag. Hold the photo to compar
 |---|---|---|
 | `READ_MEDIA_IMAGES` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 12 and earlier) | Only to show the gallery grid on the home screen | Asked once on first launch; the app works without it |
 | `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you allow only some photos instead of all of them | Same prompt as above |
+| `ACCESS_MEDIA_LOCATION` (Android 10+) | Keeping the location in the stored original, and saving without a question when Media management is on | With photo access; Android shows no extra prompt on recent versions |
 | `WRITE_EXTERNAL_STORAGE` (Android 10 and earlier) | Saving an edit over the photo, or as a copy in Pictures/ImgEdt | Once, the first time you save |
-| `MANAGE_MEDIA` "Media management" (Android 12+) | Saving edits over photos without Android asking about each one | Offered once, the first time you save; you turn it on in Settings, and without it Android asks per photo |
+| `MANAGE_MEDIA` "Media management" (Android 12+) | Saving over and deleting photos without Android asking about each one | Suggested on the first run, the first save and the first delete, once each, and available in the Settings tab. You turn it on in Android's settings, and without it Android asks per photo |
 
 If you say no, "Choose photos" opens the system photo picker and photos shared from other apps still open, because both come with their own one-time access.
 
@@ -110,7 +117,7 @@ If you say no, "Choose photos" opens the system photo picker and photos shared f
 
 ImgEdt is a two-module Gradle project:
 
-- **app/** (`com.imgedt.app`): Gallery, multi-select, sharing several photos, and receiving photos from other apps. Launches the editor.
+- **app/** (`com.imgedt.app`): Gallery, picking several photos, and receiving photos from other apps. Launches the editor.
 - **editor/** (`com.imgedt.editor`): The editor library. Contains all editing logic, UI, shaders, and activities. Designed to eventually be distributed as a standalone AAR.
 
 All UI is built programmatically in Java (no XML layouts). This keeps the codebase compact and makes the rendering pipeline easier to follow.
@@ -235,13 +242,26 @@ Contributions are welcome. Here is how to get involved.
 imgedt/
 ├── app/
 │   └── src/main/java/com/imgedt/app/
-│       ├── MainActivity.java           # Gallery grid, albums, multi-select, share
-│       ├── SelectionActivity.java      # Review, edit, share or save several photos; receives shared photos
-│       └── gallery/                    # MediaStore query, albums, selection order, thumbnails, date handle
+│       ├── MainActivity.java           # Gallery grid, views, picking, share, move, paste, delete, settings
+│       ├── SelectionActivity.java      # Receives photos shared from other apps
+│       └── gallery/                    # MediaStore query, folders, thumbnails, date handle
 ├── editor/
 │   └── src/main/java/com/imgedt/editor/
-│       ├── EditorActivity.java         # Main editor: Adjust, Blur, Curves, save over the original, share
-│       ├── PhotoHistory.java           # Keeps each edited photo's original and edit in app storage
+│       ├── EditorActivity.java         # Main editor: tools, history, caption, gestures
+│       ├── PhotoHistory.java           # Keeps each photo's original and history in app storage
+│       ├── SaveQueue.java              # Writes photos from their history in the background
+│       ├── history/                    # Edit steps, undo and redo
+│       ├── CopyName.java               # -e1, -e2 names for copies
+│       ├── Picks.java                  # The picked photos, shared by gallery and editor
+│       ├── SelectionModel.java         # Pick order
+│       ├── SaveConsent.java            # Android's questions before a photo changes
+│       ├── Deleter.java                # Deleting photos
+│       ├── Mover.java                  # Moving photos between folders
+│       ├── WriteAccess.java            # One question for leave to change many photos
+│       ├── EditClipboard.java          # The copied edits
+│       ├── Paster.java                 # Previewing and pasting them
+│       ├── ManageMedia.java            # Android's "Media management" access
+│       ├── NeighborCache.java          # Preloads the photos a swipe can reach
 │       ├── PhotoWriter.java            # Writes over a photo, asking Android for consent when needed
 │       ├── PhotoNavigator.java         # The gallery's order, for swiping to the next or previous photo
 │       ├── ToolSlider.java             # slider

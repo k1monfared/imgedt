@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
@@ -11,6 +12,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.widget.EditText;
 
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
@@ -36,7 +38,7 @@ import static org.junit.Assume.assumeTrue;
 
 /**
  * Editing first: leaving the editor saves over the photo, the photo opens again with
- * its edit still adjustable, and Original puts the photo back byte for byte.
+ * its history, and undoing everything puts the photo back byte for byte.
  */
 @RunWith(AndroidJUnit4.class)
 public class EditorSaveTest {
@@ -73,65 +75,108 @@ public class EditorSaveTest {
     }
 
     @Test
-    public void backSavesOverTheOriginalAndOriginalPutsItBack() throws Exception {
-        // 1. Edit and leave with Back: the photo is replaced, the original kept.
-        try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(intent())) {
-            EditSession session = waitForEditor(scenario);
-            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> session.params.exposureValue = 40);
-            scenario.onActivity(a -> {
-                setField(a, "unsaved", true);
-                a.onBackPressed();
-            });
-            waitFor(() -> scenario.getState() == Lifecycle.State.DESTROYED, "the editor didn't close after saving");
-        }
+    public void backSavesAndUndoLaterPutsTheOriginalBack() throws Exception {
+        // 1. Edit and leave with Back: the photo is rewritten, the original kept.
+        edit(a -> session().params.exposureValue = 40);
+        waitFor(() -> PhotoHistory.has(ctx, item), "the edit was not saved");
         assertFalse("the photo was not replaced", Arrays.equals(original, PhotoHistoryTest.read(item)));
-        assertTrue("no history kept", PhotoHistory.has(ctx, item));
         assertArrayEquals("the kept original changed", original,
-                PhotoHistoryTest.read(PhotoHistory.originalUri(ctx, item)));
+                PhotoHistoryTest.read(PhotoHistory.sourceFor(ctx, item)));
+        Bitmap saved = ImageUtils.decodeBitmapWithOrientation(ctx.getContentResolver(), item);
+        assertEquals("saved at full size", 120, saved.getWidth());
+        assertTrue("the adjustment is not in the file", Color.red(saved.getPixel(60, 45)) > 150);
 
-        // 2. Open it again: the slider is where it was, on top of the original.
+        // 2. Open again: the slider is where it was, and Undo takes the edit back.
         try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(intent())) {
-            EditSession session = waitForEditor(scenario);
-            assertEquals(40, session.params.exposureValue, 0f);
-            final boolean[] history = new boolean[1];
-            scenario.onActivity(a -> history[0] = (Boolean) getField(a, "hasHistory"));
-            assertTrue(history[0]);
-
-            // 3. Original: the photo goes back as it was, and the history is dropped.
-            scenario.onActivity(a -> call(a, "revertToOriginal", false));
-            waitFor(() -> !PhotoHistory.has(ctx, item), "the history was not dropped");
-            EditSession reloaded = waitForEditor(scenario);
-            assertEquals(0, reloaded.params.exposureValue, 0f);
+            waitForEditor(scenario);
+            assertEquals(40, session().params.exposureValue, 0f);
+            scenario.onActivity(a -> call(a, "undo"));
+            waitForEditor(scenario);
+            assertEquals(0, session().params.exposureValue, 0f);
+            scenario.onActivity(EditorActivity::onBackPressed);
         }
-        assertArrayEquals("the photo is not the original again", original, PhotoHistoryTest.read(item));
+        waitFor(() -> !PhotoHistory.has(ctx, item), "the original was not put back");
+        assertArrayEquals(original, PhotoHistoryTest.read(item));
+
+        // 3. And it can still be redone.
+        try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(intent())) {
+            waitForEditor(scenario);
+            scenario.onActivity(a -> call(a, "redo"));
+            waitForEditor(scenario);
+            assertEquals(40, session().params.exposureValue, 0f);
+        }
     }
 
     @Test
-    public void takingEveryEditBackRestoresTheOriginal() throws Exception {
-        try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(intent())) {
-            EditSession session = waitForEditor(scenario);
-            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> session.params.contrastValue = 25);
-            scenario.onActivity(a -> {
-                setField(a, "unsaved", true);
-                a.onBackPressed();
-            });
-            waitFor(() -> scenario.getState() == Lifecycle.State.DESTROYED, "the editor didn't close");
-        }
-        assertTrue(PhotoHistory.has(ctx, item));
-        try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(intent())) {
-            EditSession session = waitForEditor(scenario);
-            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> session.params.contrastValue = 0);
-            scenario.onActivity(a -> {
-                setField(a, "unsaved", true);
-                a.onBackPressed();
-            });
-            waitFor(() -> scenario.getState() == Lifecycle.State.DESTROYED, "the editor didn't close");
-        }
-        assertFalse(PhotoHistory.has(ctx, item));
+    public void aCaptionIsKeptWithoutTouchingTheFile() throws Exception {
+        edit(a -> ((EditText) getField(a, "captionField")).setText("first snow"));
+        waitFor(() -> "first snow".equals(PhotoHistory.caption(ctx, item)), "the caption was not kept");
         assertArrayEquals(original, PhotoHistoryTest.read(item));
+        assertFalse(PhotoHistory.has(ctx, item));
+    }
+
+    @Test
+    public void anotherAppsPhotoGetsACopy() throws Exception {
+        Intent copyOnly = intent().putExtra(EditorActivity.EXTRA_COPY_ONLY, true);
+        final Uri[] made = new Uri[1];
+        SaveQueue.Listener listener = new SaveQueue.Listener() {
+            @Override
+            public void onMoved(Uri from, Uri to) {
+                made[0] = to;
+            }
+        };
+        SaveQueue.addListener(listener);
+        try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(copyOnly)) {
+            waitForEditor(scenario);
+            scenario.onActivity(a -> {
+                session().params.contrastValue = 30;
+                call(a, "commit");
+                a.onBackPressed();
+            });
+            waitFor(() -> made[0] != null, "no copy was made");
+        } finally {
+            SaveQueue.removeListener(listener);
+        }
+        try {
+            assertArrayEquals("the shared photo changed", original, PhotoHistoryTest.read(item));
+            assertTrue(name(made[0]), name(made[0]).equals(name(item).replace(".jpg", "-e1.jpg")));
+            assertTrue(PhotoHistory.has(ctx, made[0]));
+        } finally {
+            PhotoHistory.forget(ctx, made[0]);
+            ctx.getContentResolver().delete(made[0], null, null);
+        }
     }
 
     // ------------------------------------------------------------ helpers
+
+    private interface Change {
+        void on(EditorActivity a);
+    }
+
+    /** Opens the photo, makes a change and leaves with Back. */
+    private void edit(Change change) {
+        try (ActivityScenario<EditorActivity> scenario = ActivityScenario.launch(intent())) {
+            waitForEditor(scenario);
+            scenario.onActivity(a -> {
+                change.on(a);
+                call(a, "commit");
+                a.onBackPressed();
+            });
+            waitFor(() -> scenario.getState() == Lifecycle.State.DESTROYED, "the editor didn't close");
+        }
+    }
+
+    private String name(Uri uri) {
+        try (Cursor c = ctx.getContentResolver().query(uri,
+                new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            assertTrue(c.moveToFirst());
+            return c.getString(0);
+        }
+    }
+
+    private static EditSession session() {
+        return EditSession.get();
+    }
 
     private Intent intent() {
         Intent i = new Intent(ctx, EditorActivity.class);
@@ -178,21 +223,11 @@ public class EditorSaveTest {
         }
     }
 
-    static void setField(Object o, String name, Object value) {
+    static void call(Object o, String name) {
         try {
-            Field f = EditorActivity.class.getDeclaredField(name);
-            f.setAccessible(true);
-            f.set(o, value);
-        } catch (Exception e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    static void call(Object o, String name, boolean arg) {
-        try {
-            Method m = EditorActivity.class.getDeclaredMethod(name, boolean.class);
+            Method m = EditorActivity.class.getDeclaredMethod(name);
             m.setAccessible(true);
-            m.invoke(o, arg);
+            m.invoke(o);
         } catch (Exception e) {
             throw new AssertionError(e);
         }

@@ -7,6 +7,8 @@
       and photos shared from other apps come with their own one-time access.
     -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Without it Android removes the location from a photo's data, and saving an edit would lose it -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Android 14+: lets the person share only some photos instead of all of them -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission

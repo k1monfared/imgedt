@@ -19,6 +19,17 @@ public class CropAreaView extends View {
         void onAreaChanged(RectF cropRect, boolean finished);
     }
 
+    /** Says how far a dragged frame may really go. */
+    interface Limiter {
+        RectF limit(RectF from, RectF to, boolean keepShape);
+    }
+
+    private Limiter limiter;
+
+    void setLimiter(Limiter limiter) {
+        this.limiter = limiter;
+    }
+
     enum Control {
         NONE, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, TOP, LEFT, BOTTOM, RIGHT
     }
@@ -188,7 +199,9 @@ public class CropAreaView extends View {
                 if (activeControl == Control.NONE) return false;
                 float dx = event.getX() - touchStartX;
                 float dy = event.getY() - touchStartY;
+                RectF before = new RectF(cropRect);
                 applyResize(dx, dy);
+                if (limiter != null) cropRect.set(limiter.limit(before, new RectF(cropRect), lockedAspectRatio > 0));
                 invalidate();
                 if (listener != null) listener.onAreaChanged(cropRect, false);
                 return true;

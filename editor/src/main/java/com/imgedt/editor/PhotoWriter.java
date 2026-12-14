@@ -141,6 +141,8 @@ final class PhotoWriter {
     }
 
     static void copyInto(ContentResolver resolver, File source, Uri target) throws IOException {
+        // Opening the target empties it, so never start with nothing to put in.
+        if (source.length() == 0) throw new IOException("Nothing to write to " + target);
         OutputStream os;
         try {
             os = resolver.openOutputStream(target, "wt");
@@ -151,6 +153,7 @@ final class PhotoWriter {
         if (os == null) throw new IOException("Could not open " + target);
         try (InputStream in = new FileInputStream(source); OutputStream out = os) {
             PhotoHistory.copy(in, out);
+            PhotoHistory.sync(out);
         }
     }
 

@@ -56,6 +56,28 @@ public class CropView extends View {
 
     public void setAreaView(CropAreaView areaView) {
         this.areaView = areaView;
+        areaView.setLimiter(this::dragFrame);
+    }
+
+    /**
+     * A frame edge being dragged. The photo stays where it is on screen, and unless
+     * empty areas are allowed the frame stops at the photo's edges.
+     */
+    RectF dragFrame(RectF from, RectF to, boolean keepShape) {
+        if (state == null) return to;
+        float cx = from.centerX(), cy = from.centerY();
+        RectF got = new RectF(to);
+        if (!allowBlackAreas) {
+            RectF start = new RectF(from), wanted = new RectF(to);
+            start.offset(-cx, -cy);
+            wanted.offset(-cx, -cy);
+            got = state.limit(start, wanted, keepShape);
+            got.offset(cx, cy);
+        }
+        // The transform is measured from the frame's middle, which has just moved.
+        state.translate(cx - got.centerX(), cy - got.centerY());
+        invalidate();
+        return got;
     }
 
     public CropState getState() {
@@ -77,6 +99,10 @@ public class CropView extends View {
     public void rotate90(int degrees) {
         if (state == null || areaView == null) return;
         state.orientation = (state.orientation + degrees + 360) % 360;
+        state.quarterTurns = (state.quarterTurns + 1) % 4;
+        boolean h = state.flippedH;
+        state.flippedH = state.flippedV;
+        state.flippedV = h;
 
         // Swap crop rect dimensions to follow the rotation
         RectF oldCrop = areaView.getCropRect();
@@ -104,19 +130,25 @@ public class CropView extends View {
 
     public void setAllowBlackAreas(boolean allow) {
         this.allowBlackAreas = allow;
+        if (!allow) fitContentInBounds();
     }
 
     public boolean getAllowBlackAreas() {
         return allowBlackAreas;
     }
 
-    /**
-     * Mirror horizontally.
-     */
-    public void mirror() {
+    /** Left and right swap, as seen on screen. */
+    public void flipHorizontal() {
         if (state == null) return;
-        state.mirrored = !state.mirrored;
-        invalidate();
+        state.flipHorizontal();
+        fitContentInBounds();
+    }
+
+    /** Top and bottom swap, as seen on screen. */
+    public void flipVertical() {
+        if (state == null) return;
+        state.flipVertical();
+        fitContentInBounds();
     }
 
     /** True when the crop, rotation or mirror differs from the untouched photo. */
@@ -244,54 +276,13 @@ public class CropView extends View {
         return true;
     }
 
-    /**
-     * Ensure the image covers the crop rect completely.
-     */
+    /** Unless empty areas are allowed, zooms and moves the photo to cover the frame. */
     private void fitContentInBounds() {
         if (state == null || areaView == null) return;
-
-        RectF cropRect = areaView.getCropRect();
-        float ow = state.getOrientedWidth();
-        float oh = state.getOrientedHeight();
-
-        // Build content rect
-        RectF contentRect = new RectF(-ow / 2, -oh / 2, ow / 2, oh / 2);
-        Matrix m = new Matrix(state.matrix);
-        m.mapRect(contentRect);
-
-        // Offset by crop center
-        float cx = cropRect.centerX();
-        float cy = cropRect.centerY();
-        contentRect.offset(cx, cy);
-
         if (!allowBlackAreas) {
-            // Check scale: ensure image covers the crop rect
-            float minScale = Math.max(
-                    cropRect.width() / contentRect.width() * state.scale,
-                    cropRect.height() / contentRect.height() * state.scale
-            );
-            if (state.scale < minScale) {
-                float sf = minScale / state.scale;
-                state.scale(sf, 0, 0);
-                // Recompute content rect
-                contentRect.set(-ow / 2, -oh / 2, ow / 2, oh / 2);
-                m = new Matrix(state.matrix);
-                m.mapRect(contentRect);
-                contentRect.offset(cx, cy);
-            }
-
-            // Check translation: push content back to cover crop rect
-            float dx = 0, dy = 0;
-            if (contentRect.left > cropRect.left) dx = cropRect.left - contentRect.left;
-            else if (contentRect.right < cropRect.right) dx = cropRect.right - contentRect.right;
-            if (contentRect.top > cropRect.top) dy = cropRect.top - contentRect.top;
-            else if (contentRect.bottom < cropRect.bottom) dy = cropRect.bottom - contentRect.bottom;
-
-            if (dx != 0 || dy != 0) {
-                state.translate(dx, dy);
-            }
+            RectF cropRect = areaView.getCropRect();
+            state.fit(cropRect.width(), cropRect.height());
         }
-
         invalidate();
     }
 

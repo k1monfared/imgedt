@@ -1,12 +1,13 @@
 package com.imgedt.editor;
 
-import android.content.ContentResolver;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 
 import com.imgedt.editor.filter.FilterParams;
+import com.imgedt.editor.history.EditHistory;
+import com.imgedt.editor.history.EditStep;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -17,45 +18,49 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.zip.CRC32;
 
 /**
- * The edit history of photos that were saved over their original.
+ * Where each photo's edit history lives, in the app's private storage.
  *
- * Before the editor first replaces a photo, the photo's bytes are copied here, in the
- * app's private storage. Each save also keeps the edit itself: the sliders, the cropped
- * photo and the drawings. So an edited photo opens again with its edit in place, still
- * adjustable, and can go back to the original at any time.
- *
- * A fingerprint of what the editor wrote is kept too. If the photo changed since (another
- * app edited it), the history no longer describes it and is not used.
- *
- * Layout, one folder per photo, named after a hash of the photo's URI:
- * original (the bytes as they were), state (sliders), base.jpg (only if cropped),
- * overlay.png (only if drawn on) and written (length and CRC-32 of the saved photo).
+ * One folder per photo, named after a hash of its URI: {@code steps} (the history),
+ * {@code meta} (what was last written into the photo), {@code original} (the bytes as
+ * they were, kept before the first write) and the layer files the steps point to.
  */
 public final class PhotoHistory {
 
+    private static final String STEPS = "steps";
+    private static final String META = "meta";
     private static final String ORIGINAL = "original";
-    private static final String STATE = "state";
-    private static final String BASE = "base.jpg";
-    private static final String OVERLAY = "overlay.png";
-    private static final String WRITTEN = "written";
-    private static final int STATE_VERSION = 1;
+    /** Present when the photo file differs from its original. */
+    private static final String EDITED = "edited";
+    /** Present when the current step is not yet in the photo file. */
+    private static final String PENDING = "pending";
 
     private PhotoHistory() {
     }
 
-    /** What a saved edit looked like, read back from the history. */
-    public static final class State {
-        public float[] floats;
-        public int[] ints;
-        /** The cropped photo, or null if it wasn't cropped. */
-        public Bitmap base;
-        /** The drawings, flat, or null if there are none. */
-        public Bitmap overlay;
+    /** What is in the photo file. */
+    public static final class Meta {
+        public Uri uri;
+        /** Length and CRC-32 of the file as last seen. */
+        public long[] written;
+        /** The step whose pixels the file holds. */
+        public EditStep saved;
+        /** True while the file is being replaced, so a half-written file isn't taken for someone else's. */
+        public boolean writing;
+        /** Never write over this photo: edits go into a copy. */
+        public boolean copyOnly;
+    }
+
+    /** The step every history starts from: the photo untouched. */
+    public static EditStep untouched(String caption) {
+        FilterParams p = new FilterParams();
+        return new EditStep(p.floatState(), p.intState(), null, null, new byte[0], caption);
     }
 
     static File root(Context context) {
@@ -79,124 +84,266 @@ public final class PhotoHistory {
         return new File(root(context), keyFor(uri));
     }
 
-    /** True if the photo was saved over by the editor and its original is kept. */
-    public static boolean has(Context context, Uri uri) {
+    /**
+     * The photo's history, or null when it has none. A history that no longer describes
+     * the file, because another app changed the photo, is dropped.
+     */
+    public static synchronized EditHistory load(Context context, Uri uri) {
         File d = dir(context, uri);
-        return new File(d, ORIGINAL).isFile() && new File(d, WRITTEN).isFile();
+        if (!new File(d, STEPS).isFile() && new File(d, "state").isFile()) migrate(context, uri);
+        File original = new File(d, ORIGINAL);
+        if (original.isFile() && !readable(original)) {
+            // Without its original the steps can't be replayed, and writing that file
+            // back would destroy the photo. Start again from the photo as it is now.
+            forgetOriginal(context, uri);
+            return null;
+        }
+        Meta meta = meta(context, uri);
+        if (meta == null) return null;
+        if (!meta.writing) {
+            long[] now = fingerprint(context, uri);
+            if (now != null && (now[0] != meta.written[0] || now[1] != meta.written[1])) {
+                forget(context, uri);
+                return null;
+            }
+        }
+        try (DataInputStream in = new DataInputStream(new FileInputStream(new File(d, STEPS)))) {
+            return EditHistory.read(in);
+        } catch (IOException e) {
+            if (!original.isFile()) return null;
+            // The steps are lost but not the original: keep what the photo shows now.
+            EditHistory rebuilt = new EditHistory(untouched(meta.saved.caption));
+            rebuilt.push(meta.saved);
+            return rebuilt;
+        }
     }
 
-    /** Keys ({@link #keyFor}) of every photo with a history, for marking them in a grid. */
+    /** Starts the folder for a photo that is about to be edited. */
+    public static synchronized void begin(Context context, Uri uri, boolean copyOnly) throws IOException {
+        if (meta(context, uri) != null) return;
+        Meta m = new Meta();
+        m.uri = uri;
+        m.written = fingerprint(context, uri);
+        if (m.written == null) throw new IOException("Could not read " + uri);
+        m.saved = untouched("");
+        m.copyOnly = copyOnly;
+        writeMeta(context, m);
+    }
+
+    /** Stores the steps, and notes whether the file is now behind them. */
+    public static synchronized void store(Context context, Uri uri, EditHistory history) throws IOException {
+        File d = folder(context, uri);
+        File tmp = new File(d, STEPS + ".tmp");
+        try (FileOutputStream file = new FileOutputStream(tmp);
+             DataOutputStream out = new DataOutputStream(file)) {
+            history.write(out);
+            sync(file);
+        }
+        rename(tmp, new File(d, STEPS));
+        Meta m = meta(context, uri);
+        mark(new File(d, PENDING), m == null || !history.current().samePixels(m.saved));
+        sweep(d, history);
+    }
+
+    /** Removes layer files no step uses any more. */
+    private static void sweep(File d, EditHistory history) {
+        Set<String> used = history.layers();
+        File[] files = d.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.getName().startsWith("layer-") && !used.contains(f.getName())) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+    }
+
+    static synchronized Meta meta(Context context, Uri uri) {
+        File f = new File(dir(context, uri), META);
+        if (!f.isFile()) return null;
+        try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+            Meta m = new Meta();
+            m.uri = Uri.parse(in.readUTF());
+            m.written = new long[]{in.readLong(), in.readLong()};
+            m.writing = in.readBoolean();
+            m.copyOnly = in.readBoolean();
+            byte[] step = new byte[in.readInt()];
+            in.readFully(step);
+            m.saved = EditHistory.read(new DataInputStream(new java.io.ByteArrayInputStream(step))).current();
+            return m;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    static synchronized void writeMeta(Context context, Meta m) throws IOException {
+        File d = folder(context, m.uri);
+        java.io.ByteArrayOutputStream step = new java.io.ByteArrayOutputStream();
+        new EditHistory(m.saved).write(new DataOutputStream(step));
+        File tmp = new File(d, META + ".tmp");
+        try (FileOutputStream file = new FileOutputStream(tmp);
+             DataOutputStream out = new DataOutputStream(file)) {
+            out.writeUTF(m.uri.toString());
+            out.writeLong(m.written[0]);
+            out.writeLong(m.written[1]);
+            out.writeBoolean(m.writing);
+            out.writeBoolean(m.copyOnly);
+            out.writeInt(step.size());
+            step.writeTo(out);
+            sync(file);
+        }
+        rename(tmp, new File(d, META));
+    }
+
+    /** Records that the file now holds {@code saved}. */
+    static synchronized void wrote(Context context, Meta m, EditStep saved, long[] fingerprint) throws IOException {
+        m.saved = saved;
+        m.written = fingerprint;
+        m.writing = false;
+        writeMeta(context, m);
+        File d = dir(context, m.uri);
+        mark(new File(d, EDITED), !saved.samePixels(untouched("")));
+        EditHistory now = null;
+        try (DataInputStream in = new DataInputStream(new FileInputStream(new File(d, STEPS)))) {
+            now = EditHistory.read(in);
+        } catch (IOException ignored) {
+        }
+        mark(new File(d, PENDING), now != null && !now.current().samePixels(saved));
+    }
+
+    /** True when the current step still has to be written into the photo. */
+    public static synchronized boolean isPending(Context context, Uri uri) {
+        return new File(dir(context, uri), PENDING).isFile();
+    }
+
+    /** Photos whose file is behind their history. */
+    public static synchronized List<Uri> pending(Context context) {
+        List<Uri> out = new ArrayList<>();
+        File[] dirs = root(context).listFiles();
+        if (dirs == null) return out;
+        for (File d : dirs) {
+            if (!new File(d, PENDING).isFile()) continue;
+            Uri uri = uriIn(d);
+            if (uri != null) out.add(uri);
+        }
+        return out;
+    }
+
+    /** Every photo with a history. */
+    public static synchronized List<Uri> all(Context context) {
+        List<Uri> out = new ArrayList<>();
+        File[] dirs = root(context).listFiles();
+        if (dirs == null) return out;
+        for (File d : dirs) {
+            Uri uri = uriIn(d);
+            if (uri != null) out.add(uri);
+        }
+        return out;
+    }
+
+    private static Uri uriIn(File d) {
+        try (DataInputStream in = new DataInputStream(new FileInputStream(new File(d, META)))) {
+            return Uri.parse(in.readUTF());
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** True if the photo was edited and its history is kept. */
+    public static boolean has(Context context, Uri uri) {
+        return new File(dir(context, uri), EDITED).isFile();
+    }
+
+    /** Keys ({@link #keyFor}) of every edited photo, for marking them in a grid. */
     public static Set<String> keys(Context context) {
         Set<String> out = new HashSet<>();
         File[] dirs = root(context).listFiles();
         if (dirs == null) return out;
         for (File d : dirs) {
-            if (new File(d, ORIGINAL).isFile() && new File(d, WRITTEN).isFile()) out.add(d.getName());
+            if (new File(d, EDITED).isFile()) out.add(d.getName());
         }
         return out;
     }
 
-    /** The kept original as a file URI, or null if there is none. */
-    public static Uri originalUri(Context context, Uri uri) {
-        File f = new File(dir(context, uri), ORIGINAL);
-        return f.isFile() ? Uri.fromFile(f) : null;
+    /** The caption kept for a photo, or an empty string. */
+    public static synchronized String caption(Context context, Uri uri) {
+        try (DataInputStream in = new DataInputStream(new FileInputStream(new File(dir(context, uri), STEPS)))) {
+            return EditHistory.read(in).current().caption;
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    // ------------------------------------------------------------ layers
+
+    /** A new layer file name. PNG keeps transparency, JPEG is for photos. */
+    public static String newLayerName(boolean png) {
+        return "layer-" + Long.toHexString(System.nanoTime()) + (png ? ".png" : ".jpg");
+    }
+
+    public static void writeLayer(Context context, Uri uri, String name, Bitmap layer) throws IOException {
+        File d = folder(context, uri);
+        File tmp = new File(d, name + ".tmp");
+        boolean png = name.endsWith(".png");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            if (!layer.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG,
+                    png ? 100 : 98, out)) {
+                throw new IOException("Could not write " + name);
+            }
+            sync(out);
+        }
+        rename(tmp, new File(d, name));
+    }
+
+    public static Bitmap readLayer(Context context, Uri uri, String name) {
+        File f = new File(dir(context, uri), name);
+        if (!f.isFile()) return null;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inMutable = true;
+        try {
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------- original
+
+    /** Where the untouched pixels are: the kept original once there is one, else the photo. */
+    public static Uri sourceFor(Context context, Uri uri) {
+        File f = originalFile(context, uri);
+        return f.isFile() ? Uri.fromFile(f) : uri;
     }
 
     static File originalFile(Context context, Uri uri) {
         return new File(dir(context, uri), ORIGINAL);
     }
 
-    /**
-     * Copies the photo's current bytes as its original, unless one is already kept.
-     * Returns true if it copied (this is the photo's first save over its original).
-     */
-    static synchronized boolean keepOriginal(Context context, Uri uri) throws IOException {
-        File d = dir(context, uri);
+    /** Copies {@code from}'s bytes as the original of {@code uri}, unless one is already kept. */
+    static synchronized void keepOriginal(Context context, Uri uri, Uri from) throws IOException {
+        File d = folder(context, uri);
         File original = new File(d, ORIGINAL);
-        if (original.isFile()) return false;
-        if (!d.exists() && !d.mkdirs()) throw new IOException("Could not create " + d);
+        if (original.isFile() && readable(original)) return;
         File tmp = new File(d, ORIGINAL + ".tmp");
-        try (InputStream in = context.getContentResolver().openInputStream(uri);
-             OutputStream out = new FileOutputStream(tmp)) {
-            if (in == null) throw new IOException("Could not read " + uri);
+        try (InputStream in = context.getContentResolver().openInputStream(ImageUtils.unredacted(context, from));
+             FileOutputStream out = new FileOutputStream(tmp)) {
+            if (in == null) throw new IOException("Could not read " + from);
             copy(in, out);
+            sync(out);
         }
-        if (!tmp.renameTo(original)) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            throw new IOException("Could not keep the original");
-        }
-        return true;
+        if (tmp.length() == 0) throw new IOException("Could not read " + from);
+        rename(tmp, original);
     }
 
-    /** Keeps the edit: sliders always, the cropped photo and the drawings when there are any. */
-    static synchronized void writeState(Context context, Uri uri, FilterParams params,
-                                        Bitmap croppedBase, Bitmap overlay) throws IOException {
-        File d = dir(context, uri);
-        if (!d.exists() && !d.mkdirs()) throw new IOException("Could not create " + d);
-        File tmp = new File(d, STATE + ".tmp");
-        try (DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp))) {
-            float[] f = params.floatState();
-            int[] i = params.intState();
-            out.writeInt(STATE_VERSION);
-            out.writeInt(f.length);
-            for (float v : f) out.writeFloat(v);
-            out.writeInt(i.length);
-            for (int v : i) out.writeInt(v);
-        }
-        rename(tmp, new File(d, STATE));
-        writeLayer(new File(d, BASE), croppedBase);
-        writeLayer(new File(d, OVERLAY), overlay);
-    }
-
-    /** Remembers what was written over the photo, to tell later whether it changed since. */
-    static synchronized void recordWritten(Context context, Uri uri, long[] fingerprint) throws IOException {
-        File d = dir(context, uri);
-        File tmp = new File(d, WRITTEN + ".tmp");
-        try (DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp))) {
-            out.writeLong(fingerprint[0]);
-            out.writeLong(fingerprint[1]);
-        }
-        rename(tmp, new File(d, WRITTEN));
-    }
-
-    /** True if the photo is still exactly what the editor last wrote over it. */
-    static synchronized boolean matches(Context context, Uri uri, long[] current) {
-        if (current == null) return false;
-        File f = new File(dir(context, uri), WRITTEN);
-        if (!f.isFile()) return false;
-        try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
-            return in.readLong() == current[0] && in.readLong() == current[1];
-        } catch (IOException e) {
-            return false;
-        }
-    }
-
-    /** Reads the kept edit, or null if it can't be read. */
-    static State readState(Context context, Uri uri) {
-        File d = dir(context, uri);
-        State s = new State();
-        try (DataInputStream in = new DataInputStream(new FileInputStream(new File(d, STATE)))) {
-            if (in.readInt() != STATE_VERSION) return null;
-            int nf = in.readInt();
-            if (nf < 0 || nf > 4096) return null;
-            s.floats = new float[nf];
-            for (int k = 0; k < nf; k++) s.floats[k] = in.readFloat();
-            int ni = in.readInt();
-            if (ni < 0 || ni > 4096) return null;
-            s.ints = new int[ni];
-            for (int k = 0; k < ni; k++) s.ints[k] = in.readInt();
-        } catch (IOException e) {
-            return null;
-        }
-        s.base = readBitmap(new File(d, BASE));
-        s.overlay = readBitmap(new File(d, OVERLAY));
-        if (s.overlay != null && !s.overlay.isMutable()) {
-            Bitmap copy = s.overlay.copy(Bitmap.Config.ARGB_8888, true);
-            s.overlay.recycle();
-            s.overlay = copy;
-        }
-        return s;
+    /** Hands a history over to another photo, such as the copy its edits went into. */
+    static synchronized void move(Context context, Uri from, Uri to) throws IOException {
+        File source = dir(context, from);
+        Meta m = meta(context, from);
+        forget(context, to);
+        if (!source.renameTo(dir(context, to)) || m == null) throw new IOException("Could not move the history");
+        m.uri = to;
+        m.copyOnly = false;
+        writeMeta(context, m);
     }
 
     /** Deletes the photo's history, original included. */
@@ -213,9 +360,67 @@ public final class PhotoHistory {
         d.delete();
     }
 
+    /**
+     * Drops the original and every earlier step, keeping the photo as it looks now.
+     * The caption stays.
+     */
+    public static synchronized void forgetOriginal(Context context, Uri uri) {
+        String caption = caption(context, uri);
+        Meta m = meta(context, uri);
+        boolean copyOnly = m != null && m.copyOnly;
+        forget(context, uri);
+        if (caption.isEmpty()) return;
+        try {
+            begin(context, uri, copyOnly);
+            store(context, uri, new EditHistory(untouched(caption)));
+        } catch (IOException ignored) {
+            // Only the caption is lost.
+        }
+    }
+
+    /** Histories kept by version 0.3.0 test builds: one edit on top of the original. */
+    private static void migrate(Context context, Uri uri) {
+        File d = dir(context, uri);
+        File written = new File(d, "written");
+        File state = new File(d, "state");
+        if (!written.isFile()) return;
+        try (DataInputStream w = new DataInputStream(new FileInputStream(written));
+             DataInputStream in = new DataInputStream(new FileInputStream(state))) {
+            Meta m = new Meta();
+            m.uri = uri;
+            m.written = new long[]{w.readLong(), w.readLong()};
+            in.readInt(); // version
+            float[] floats = new float[in.readInt()];
+            for (int k = 0; k < floats.length; k++) floats[k] = in.readFloat();
+            int[] ints = new int[in.readInt()];
+            for (int k = 0; k < ints.length; k++) ints[k] = in.readInt();
+            String base = adopt(d, "base.jpg", ".jpg");
+            String drawing = adopt(d, "overlay.png", ".png");
+            EditStep edit = new EditStep(floats, ints, base, drawing, new byte[0], "");
+            EditHistory h = new EditHistory(untouched(""));
+            h.push(edit);
+            m.saved = edit;
+            writeMeta(context, m);
+            store(context, uri, h);
+            mark(new File(d, EDITED), true);
+            //noinspection ResultOfMethodCallIgnored
+            state.delete();
+        } catch (IOException | RuntimeException ignored) {
+            // The photo keeps its saved look; only the old edit can't be reopened.
+        }
+    }
+
+    private static String adopt(File d, String old, String ext) {
+        File f = new File(d, old);
+        String name = "layer-" + Long.toHexString(System.nanoTime()) + ext;
+        return f.isFile() && f.renameTo(new File(d, name)) ? name : null;
+    }
+
+    // ------------------------------------------------------------- files
+
     /** Length and CRC-32 of a photo's bytes, or null if it can't be read. */
-    static long[] fingerprint(ContentResolver resolver, Uri uri) {
-        try (InputStream in = resolver.openInputStream(uri)) {
+    static long[] fingerprint(Context context, Uri uri) {
+        try (InputStream in = context.getContentResolver().openInputStream(ImageUtils.unredacted(context, uri))) {
             return in == null ? null : fingerprint(in);
         } catch (IOException | RuntimeException e) {
             return null;
@@ -242,38 +447,39 @@ public final class PhotoHistory {
         return new long[]{length, crc.getValue()};
     }
 
+    /** Makes sure the bytes are on storage, not only on their way there. */
+    static void sync(OutputStream out) throws IOException {
+        out.flush();
+        if (out instanceof FileOutputStream) ((FileOutputStream) out).getFD().sync();
+    }
+
+    /** False for a file that was left empty or damaged, as after a sudden power loss. */
+    private static boolean readable(File image) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(image.getAbsolutePath(), bounds);
+        return bounds.outWidth > 0 && bounds.outHeight > 0;
+    }
+
     static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] buf = new byte[64 * 1024];
         int n;
         while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
     }
 
-    private static Bitmap readBitmap(File f) {
-        if (!f.isFile()) return null;
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inMutable = true;
-        try {
-            return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
-        } catch (OutOfMemoryError e) {
-            return null;
-        }
+    private static File folder(Context context, Uri uri) throws IOException {
+        File d = dir(context, uri);
+        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("Could not create " + d);
+        return d;
     }
 
-    private static void writeLayer(File target, Bitmap layer) throws IOException {
-        if (layer == null) {
+    private static void mark(File f, boolean on) throws IOException {
+        if (!on) {
             //noinspection ResultOfMethodCallIgnored
-            target.delete();
-            return;
+            f.delete();
+        } else if (!f.isFile() && !f.createNewFile()) {
+            throw new IOException("Could not write " + f);
         }
-        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
-        boolean png = target.getName().endsWith(".png");
-        try (FileOutputStream out = new FileOutputStream(tmp)) {
-            if (!layer.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG,
-                    png ? 100 : 98, out)) {
-                throw new IOException("Could not write " + target.getName());
-            }
-        }
-        rename(tmp, target);
     }
 
     private static void rename(File tmp, File target) throws IOException {

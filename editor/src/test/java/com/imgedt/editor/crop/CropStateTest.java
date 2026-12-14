@@ -293,4 +293,120 @@ public class CropStateTest {
         state.scale(2.0f, 0, 0);
         assertTrue(state.hasChanges());
     }
+
+    // --- keeping the frame inside the photo ---
+
+    /** A 400 by 300 photo filling a 400 by 300 frame, tilted. */
+    private CropState tilted(float degrees) {
+        CropState s = new CropState(400, 300);
+        s.resetTransform(new RectF(0, 0, 400, 300));
+        s.rotate(degrees, 0, 0);
+        return s;
+    }
+
+    private static RectF centred(float w, float h) {
+        return new RectF(-w / 2, -h / 2, w / 2, h / 2);
+    }
+
+    @Test
+    public void aTiltedPhotoLeavesTheCornersOfItsOldFrameEmpty() {
+        assertTrue(tilted(0).covers(centred(400, 300)));
+        assertFalse(tilted(10).covers(centred(400, 300)));
+        assertFalse(tilted(-45).covers(centred(400, 300)));
+    }
+
+    @Test
+    public void fittingZoomsATiltedPhotoUntilTheFrameIsCovered() {
+        for (float degrees : new float[]{-45, -30, -5, 5, 20, 45}) {
+            CropState s = tilted(degrees);
+            s.fit(400, 300);
+            assertTrue("empty corner at " + degrees, s.covers(centred(400, 300)));
+            assertFalse("zoomed more than needed at " + degrees, s.covers(centred(402, 301.5f)));
+        }
+    }
+
+    @Test
+    public void fittingPushesADraggedPhotoBackOverTheFrame() {
+        CropState s = tilted(15);
+        s.fit(200, 150);
+        s.translate(900, -700);
+        s.fit(200, 150);
+        assertTrue(s.covers(centred(200, 150)));
+    }
+
+    @Test
+    public void aDraggedEdgeStopsAtThePhotosEdge() {
+        CropState s = tilted(0);
+        RectF from = new RectF(-100, -100, 100, 100);
+        RectF got = s.limit(from, new RectF(-100, -100, 900, 100), false);
+        assertEquals(200, got.right, 0.6f);
+        assertEquals(-100, got.left, DELTA);
+    }
+
+    @Test
+    public void oneEdgeStoppingLeavesTheOtherFree() {
+        CropState s = tilted(0);
+        RectF from = new RectF(-100, -100, 100, 100);
+        RectF got = s.limit(from, new RectF(-100, -100, 900, 120), false);
+        assertEquals(200, got.right, 0.6f);
+        assertEquals(120, got.bottom, 0.6f);
+    }
+
+    @Test
+    public void aLockedShapeStopsAsAWhole() {
+        CropState s = tilted(0);
+        RectF from = new RectF(-100, -100, 100, 100);
+        RectF got = s.limit(from, new RectF(-100, -100, 500, 500), true);
+        assertEquals(got.width(), got.height(), DELTA);
+        assertEquals(150, got.bottom, 0.6f);
+    }
+
+    @Test
+    public void aDraggedEdgeStopsAtATiltedEdgeToo() {
+        CropState s = tilted(20);
+        s.fit(200, 150);
+        RectF got = s.limit(centred(200, 150), centred(800, 600), false);
+        assertTrue(s.covers(got));
+    }
+
+    // --- flips, as seen on screen ---
+
+    private float[] onScreen(CropState s, float px, float py) {
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        if (s.mirrored) m.postScale(-1, 1);
+        m.postRotate(s.orientation);
+        m.postConcat(s.matrix);
+        float[] p = {px, py};
+        m.mapPoints(p);
+        return p;
+    }
+
+    @Test
+    public void flipsActOnWhatIsOnScreenHoweverThePhotoIsTurned() {
+        for (int quarter = 0; quarter < 4; quarter++) {
+            CropState s = tilted(12);
+            s.orientation = quarter * 90;
+            float[] was = onScreen(s, 50, 30);
+
+            s.flipVertical();
+            float[] flipped = onScreen(s, 50, 30);
+            assertEquals(was[0], flipped[0], 0.01f);
+            assertEquals(-was[1], flipped[1], 0.01f);
+
+            s.flipHorizontal();
+            float[] both = onScreen(s, 50, 30);
+            assertEquals(-was[0], both[0], 0.01f);
+            assertEquals(-was[1], both[1], 0.01f);
+        }
+    }
+
+    @Test
+    public void flippingTwiceGoesBack() {
+        CropState s = tilted(12);
+        s.flipVertical();
+        s.flipVertical();
+        assertEquals(0, s.orientation);
+        assertFalse(s.mirrored);
+        assertEquals(12, s.rotation, DELTA);
+    }
 }

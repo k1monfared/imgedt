@@ -55,6 +55,9 @@ public final class EditSession {
     public boolean baseEdited;
     /** Goes up each time the base or the overlay changes, so unchanged layers aren't written again. */
     public int version;
+    /** The history layer files holding {@link #base} (when cropped) and {@link #drawingBase}. */
+    public String baseName;
+    public String drawingBaseName;
 
     public static synchronized EditSession get() {
         return current;
@@ -78,6 +81,7 @@ public final class EditSession {
     public void setBase(Bitmap newBase) {
         base = newBase;
         baseEdited = true;
+        baseName = null;
         version++;
     }
 
@@ -88,6 +92,7 @@ public final class EditSession {
     public void setOverlay(Bitmap newOverlay) {
         overlay = newOverlay;
         drawingBase = newOverlay;
+        drawingBaseName = null;
         drawOps = new ArrayList<>();
         version++;
     }
@@ -96,6 +101,13 @@ public final class EditSession {
     public void setDrawing(Bitmap rendered, List<DrawOp> ops) {
         overlay = rendered;
         drawOps = ops != null ? ops : new ArrayList<DrawOp>();
+        version++;
+    }
+
+    /** Removes the drawings a crop had made part of the picture. */
+    public void dropDrawingBase() {
+        drawingBase = null;
+        drawingBaseName = null;
         version++;
     }
 

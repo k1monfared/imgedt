@@ -20,6 +20,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -227,5 +228,131 @@ public class PaintViewTest {
         assertTrue(paintView.hasChanges());
         Bitmap result = paintView.getResult();
         assertEquals(0, Color.alpha(result.getPixel(15, 15)));
+    }
+
+    // --- text and stickers by touch ---
+
+    /** A view the size of the photo, so touches are in photo pixels. */
+    private DrawOp.Text textInTheMiddle() {
+        paintView.layout(0, 0, 1000, 1000);
+        paintView.init(1000, 1000);
+        DrawOp.Text text = new DrawOp.Text();
+        text.text = "Hi";
+        text.size = 80;
+        text.color = Color.RED;
+        paintView.addEntity(text);
+        return text;
+    }
+
+    private void touch(int action, float... xy) {
+        int count = xy.length / 2;
+        MotionEvent.PointerProperties[] ids = new MotionEvent.PointerProperties[count];
+        MotionEvent.PointerCoords[] at = new MotionEvent.PointerCoords[count];
+        for (int i = 0; i < count; i++) {
+            ids[i] = new MotionEvent.PointerProperties();
+            ids[i].id = i;
+            at[i] = new MotionEvent.PointerCoords();
+            at[i].x = xy[i * 2];
+            at[i].y = xy[i * 2 + 1];
+        }
+        if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+            action |= 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+        }
+        MotionEvent e = MotionEvent.obtain(0, 0, action, count, ids, at, 0, 0, 1, 1, 0, 0, 0, 0);
+        paintView.onTouchEvent(e);
+        e.recycle();
+    }
+
+    @Test
+    public void twoFingersOutsideTheTextResizeAndTurnIt() {
+        DrawOp.Text text = textInTheMiddle();
+        touch(MotionEvent.ACTION_DOWN, 300, 500);
+        touch(MotionEvent.ACTION_POINTER_DOWN, 300, 500, 700, 500);
+        touch(MotionEvent.ACTION_MOVE, 500, 100, 500, 900);
+        touch(MotionEvent.ACTION_POINTER_UP, 500, 100, 500, 900);
+        touch(MotionEvent.ACTION_UP, 500, 100);
+        assertEquals(160, text.size, 1);
+        assertEquals(90, text.rotation, 1);
+        assertNotNull("still selected", paintView.getSelected());
+    }
+
+    @Test
+    public void oneFingerOnASideHandleResizesAndTurns() {
+        DrawOp.Text text = textInTheMiddle();
+        float[] handle = paintView.handles()[1];
+        float reach = handle[0] - 500;
+        touch(MotionEvent.ACTION_DOWN, handle[0], handle[1]);
+        touch(MotionEvent.ACTION_MOVE, 500, 500 + reach * 2);
+        touch(MotionEvent.ACTION_UP, 500, 500 + reach * 2);
+        assertEquals(160, text.size, 1);
+        assertEquals(90, text.rotation, 1);
+        assertEquals("not moved", 500, text.cx, 0.5f);
+    }
+
+    @Test
+    public void aTapOutsideLetsTheTextGo() {
+        textInTheMiddle();
+        touch(MotionEvent.ACTION_DOWN, 100, 100);
+        touch(MotionEvent.ACTION_UP, 100, 100);
+        assertNull(paintView.getSelected());
+        assertEquals("nothing drawn", 1, paintView.getOps().size());
+    }
+
+    @Test
+    public void aSecondTapEditsEvenWithAShakyFinger() {
+        DrawOp.Text text = textInTheMiddle();
+        List<DrawOp.Entity> edited = new ArrayList<>();
+        paintView.select(null);
+        paintView.setListener(new PaintView.Listener() {
+            public void onHistoryChanged() {
+            }
+
+            public void onSelectionChanged(DrawOp.Entity selected) {
+            }
+
+            public void onEntityTapped(DrawOp.Entity entity) {
+                edited.add(entity);
+            }
+        });
+        for (int tap = 0; tap < 2; tap++) {
+            touch(MotionEvent.ACTION_DOWN, 500, 500);
+            touch(MotionEvent.ACTION_MOVE, 502, 501);
+            touch(MotionEvent.ACTION_UP, 502, 501);
+        }
+        assertEquals(1, edited.size());
+        assertEquals("a shake is not a drag", 500, text.cx, 0.01f);
+    }
+
+    @Test
+    public void textsAndDrawingsAreClearedApart() {
+        textInTheMiddle();
+        paintView.select(null);
+        simulateStroke(100, 100, 200, 200);
+        assertTrue(paintView.hasTexts());
+        assertTrue(paintView.hasDrawings());
+
+        paintView.clearTexts();
+        assertFalse(paintView.hasTexts());
+        assertEquals(1, paintView.getOps().size());
+
+        DrawOp.Text text = new DrawOp.Text();
+        text.text = "Again";
+        paintView.addEntity(text);
+        paintView.clearDrawings();
+        assertFalse(paintView.hasDrawings());
+        assertTrue(paintView.hasTexts());
+        assertEquals(1, paintView.getOps().size());
+    }
+
+    @Test
+    public void clearingDrawingsAlsoDropsOnesFlattenedByACrop() {
+        Bitmap flat = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888);
+        flat.eraseColor(Color.GREEN);
+        paintView.setPhoto(100, 100, null, flat, null);
+        assertTrue(paintView.hasDrawings());
+        paintView.clearDrawings();
+        assertTrue(paintView.droppedFlatDrawings());
+        assertTrue(paintView.hasChanges());
+        assertEquals(0, Color.alpha(paintView.getResult().getPixel(50, 50)));
     }
 }

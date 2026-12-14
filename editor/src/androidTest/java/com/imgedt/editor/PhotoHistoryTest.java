@@ -14,6 +14,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.imgedt.editor.filter.FilterParams;
+import com.imgedt.editor.history.EditHistory;
+import com.imgedt.editor.history.EditStep;
 
 import org.junit.After;
 import org.junit.Before;
@@ -59,63 +61,61 @@ public class PhotoHistoryTest {
     }
 
     @Test
-    public void theOriginalIsKeptOnceAndNeverReplaced() throws Exception {
-        byte[] before = read(uri);
-        assertTrue(PhotoHistory.keepOriginal(ctx, uri));
-        writeJpeg(photo, Color.RED);
-        assertFalse("a second save must keep the first original", PhotoHistory.keepOriginal(ctx, uri));
-        assertArrayEquals(before, read(PhotoHistory.originalUri(ctx, uri)));
-    }
-
-    @Test
-    public void theEditComesBack() throws Exception {
-        PhotoHistory.keepOriginal(ctx, uri);
+    public void stepsAndLayersComeBack() throws Exception {
+        PhotoHistory.begin(ctx, uri, false);
+        String layer = PhotoHistory.newLayerName(true);
+        Bitmap drawn = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888);
+        drawn.setPixel(3, 4, Color.RED);
+        PhotoHistory.writeLayer(ctx, uri, layer, drawn);
+        EditHistory h = new EditHistory(PhotoHistory.untouched(""));
         FilterParams p = new FilterParams();
         p.exposureValue = 42;
-        p.shadowsTintColor = 0xFF00FF00;
-        Bitmap cropped = Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888);
-        cropped.eraseColor(Color.BLUE);
-        Bitmap overlay = Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888);
-        overlay.setPixel(3, 4, Color.RED);
-        PhotoHistory.writeState(ctx, uri, p, cropped, overlay);
+        h.push(new EditStep(p.floatState(), p.intState(), null, layer, new byte[0], "at the lake"));
+        PhotoHistory.store(ctx, uri, h);
 
-        PhotoHistory.State s = PhotoHistory.readState(ctx, uri);
-        assertNotNull(s);
-        FilterParams back = new FilterParams();
-        back.restoreState(s.floats, s.ints);
-        assertEquals(42, back.exposureValue, 0f);
-        assertEquals(0xFF00FF00, back.shadowsTintColor);
-        assertNotNull(s.base);
-        assertEquals(30, s.base.getWidth());
-        assertNotNull(s.overlay);
-        assertTrue(s.overlay.isMutable());
-        assertEquals(Color.RED, s.overlay.getPixel(3, 4));
+        EditHistory back = PhotoHistory.load(ctx, uri);
+        assertNotNull(back);
+        assertEquals(2, back.size());
+        assertEquals("at the lake", back.current().caption);
+        assertEquals("at the lake", PhotoHistory.caption(ctx, uri));
+        assertTrue(PhotoHistory.isPending(ctx, uri));
+        Bitmap read = PhotoHistory.readLayer(ctx, uri, back.current().drawingBase);
+        assertTrue(read.isMutable());
+        assertEquals(Color.RED, read.getPixel(3, 4));
 
-        // Saving again without a crop or drawings drops those layers.
-        PhotoHistory.writeState(ctx, uri, p, null, null);
-        s = PhotoHistory.readState(ctx, uri);
-        assertNull(s.base);
-        assertNull(s.overlay);
+        // A layer no step points to any more is removed.
+        back.undo();
+        back.push(PhotoHistory.untouched("only words"));
+        PhotoHistory.store(ctx, uri, back);
+        assertNull(PhotoHistory.readLayer(ctx, uri, layer));
+        assertFalse("a caption never needs a write", PhotoHistory.isPending(ctx, uri));
     }
 
     @Test
-    public void historyCountsOnlyWhileThePhotoIsWhatWasWritten() throws Exception {
-        PhotoHistory.keepOriginal(ctx, uri);
-        assertFalse("no save recorded yet", PhotoHistory.has(ctx, uri));
-        writeJpeg(photo, Color.RED);
-        PhotoHistory.recordWritten(ctx, uri, PhotoHistory.fingerprint(photo));
-        assertTrue(PhotoHistory.has(ctx, uri));
-        assertTrue(PhotoHistory.keys(ctx).contains(PhotoHistory.keyFor(uri)));
-        assertTrue(PhotoHistory.matches(ctx, uri, PhotoHistory.fingerprint(ctx.getContentResolver(), uri)));
+    public void historyIsDroppedWhenAnotherAppChangesThePhoto() throws Exception {
+        PhotoHistory.begin(ctx, uri, false);
+        PhotoHistory.store(ctx, uri, new EditHistory(PhotoHistory.untouched("mine")));
+        assertNotNull(PhotoHistory.load(ctx, uri));
+        writeJpeg(photo, Color.YELLOW);
+        assertNull(PhotoHistory.load(ctx, uri));
+        assertEquals("", PhotoHistory.caption(ctx, uri));
+    }
 
-        writeJpeg(photo, Color.YELLOW); // another app changes the photo
-        assertFalse(PhotoHistory.matches(ctx, uri, PhotoHistory.fingerprint(ctx.getContentResolver(), uri)));
-        assertFalse(PhotoHistory.matches(ctx, uri, null));
+    @Test
+    public void forgettingTheOriginalKeepsTheCaption() throws Exception {
+        PhotoHistory.begin(ctx, uri, false);
+        PhotoHistory.keepOriginal(ctx, uri, uri);
+        EditHistory h = new EditHistory(PhotoHistory.untouched(""));
+        h.push(PhotoHistory.untouched("stays"));
+        PhotoHistory.store(ctx, uri, h);
 
-        PhotoHistory.forget(ctx, uri);
-        assertFalse(PhotoHistory.has(ctx, uri));
-        assertNull(PhotoHistory.originalUri(ctx, uri));
-        assertFalse(PhotoHistory.keys(ctx).contains(PhotoHistory.keyFor(uri)));
+        PhotoHistory.forgetOriginal(ctx, uri);
+
+        EditHistory back = PhotoHistory.load(ctx, uri);
+        assertEquals(1, back.size());
+        assertEquals("stays", back.current().caption);
+        assertFalse(PhotoHistory.originalFile(ctx, uri).isFile());
+        assertEquals(uri, PhotoHistory.sourceFor(ctx, uri));
     }
 
     @Test
@@ -132,7 +132,7 @@ public class PhotoHistoryTest {
         File edited = File.createTempFile("edited_", ".jpg", ctx.getCacheDir());
         try {
             writeJpeg(edited, Color.GREEN);
-            PhotoWriter.Result r = PhotoWriter.writeOver(ctx, edited, uri);
+            PhotoWriter.Result r = PhotoWriter.writeOver(ctx, edited, uri, true);
             assertTrue(r.written);
             assertArrayEquals(read(Uri.fromFile(edited)), read(uri));
         } finally {
@@ -160,7 +160,7 @@ public class PhotoHistoryTest {
             }
             assertEquals(Bitmap.CompressFormat.JPEG, PhotoWriter.formatFor(resolver.getType(item)));
             writeJpeg(edited, Color.MAGENTA);
-            PhotoWriter.Result r = PhotoWriter.writeOver(ctx, edited, item);
+            PhotoWriter.Result r = PhotoWriter.writeOver(ctx, edited, item, true);
             assertTrue("own photo should be written without asking", r.written);
             assertArrayEquals(read(Uri.fromFile(edited)), read(item));
         } finally {

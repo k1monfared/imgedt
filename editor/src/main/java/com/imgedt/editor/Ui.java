@@ -55,7 +55,7 @@ public final class Ui {
     }
 
     public static TextView textButton(Context c, String text) {
-        TextView btn = new TextView(c);
+        TextView btn = new Label(c);
         btn.setText(text);
         btn.setTextColor(Color.WHITE);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);

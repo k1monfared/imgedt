@@ -44,11 +44,14 @@ public class PaintActivity extends Activity implements PaintView.Listener {
     static final float MAX_SIZE_DP = 60f;
     static final float DEFAULT_SIZE_DP = 8f;
 
+    /** Which of Draw (0), Sticker (1) or Text (2) to open on. */
+    public static final String EXTRA_TAB = "tab";
+
     private EditSession session;
     private PaintView paintView;
     private SizeSlider sizeSlider;
     private ImageView undoBtn, redoBtn;
-    private TextView clearBtn;
+    private ImageView clearDrawingsBtn, clearTextsBtn;
     private LinearLayout toolRow, optionRow, colorRow;
     private View colorCircle;
     /** Brush buttons, then the shapes button. */
@@ -67,6 +70,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         super.onCreate(savedInstanceState);
         Ui.setupFullscreen(this);
 
+        final int startTab = getIntent().getIntExtra(EXTRA_TAB, 0);
         session = EditSession.get();
         if (session == null || session.base == null) {
             finish();
@@ -164,6 +168,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         selectBrush(0);
         refreshColorViews(paintView.getBrushColor());
         onHistoryChanged();
+        if (startTab != 0) onTab(startTab);
     }
 
     static float sizeForFraction(float f) {
@@ -177,7 +182,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         return (float) Math.sqrt(Math.max(0f, Math.min(1f, t)));
     }
 
-    /** Undo and redo at the top left, Clear all at the top right, as in the original. */
+    /** Undo and redo at the top left, the two ways of clearing at the top right. */
     private View buildTopBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -193,17 +198,25 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         bar.addView(redoBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         Ui.addSpacer(bar);
 
-        clearBtn = Ui.textButton(this, "Clear all");
-        clearBtn.setOnClickListener(v -> {
-            if (!paintView.canUndo()) return;
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setMessage("Remove everything you drew in this session?")
-                    .setPositiveButton("Clear all", (d, w) -> paintView.clearAll())
-                    .setNegativeButton("Keep", null)
-                    .show();
-        });
-        bar.addView(clearBtn);
+        clearDrawingsBtn = clearButton(R.drawable.ic_clear_drawings, "Clear all drawings",
+                "Remove all drawings, shapes and stickers?", () -> paintView.clearDrawings());
+        bar.addView(clearDrawingsBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        clearTextsBtn = clearButton(R.drawable.ic_clear_texts, "Delete all texts",
+                "Delete all texts?", () -> paintView.clearTexts());
+        bar.addView(clearTextsBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         return bar;
+    }
+
+    private ImageView clearButton(int icon, String name, String question, Runnable clear) {
+        ImageView button = Ui.iconButton(this, icon);
+        button.setContentDescription(name);
+        button.setOnClickListener(v -> new AlertDialog.Builder(this,
+                android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage(question)
+                .setPositiveButton("Remove", (d, w) -> clear.run())
+                .setNegativeButton("Keep", null)
+                .show());
+        return button;
     }
 
     /** Cancel at the bottom left, Done at the bottom right, Draw, Sticker and Text between. */
@@ -472,9 +485,15 @@ public class PaintActivity extends Activity implements PaintView.Listener {
 
     // ---------------------------------------------------------- listener
 
+    private static void enable(ImageView button, boolean on) {
+        button.setEnabled(on);
+        button.setAlpha(on ? 1f : 0.35f);
+    }
+
     @Override
     public void onHistoryChanged() {
-        clearBtn.setAlpha(paintView.canUndo() ? 1f : 0.35f);
+        enable(clearDrawingsBtn, paintView.hasDrawings());
+        enable(clearTextsBtn, paintView.hasTexts());
         undoBtn.setEnabled(paintView.canUndo());
         undoBtn.setAlpha(paintView.canUndo() ? 1f : 0.35f);
         redoBtn.setEnabled(paintView.canRedo());
@@ -534,6 +553,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         try {
             paintView.select(null);
             Bitmap layer = paintView.getResult();
+            if (paintView.droppedFlatDrawings()) session.dropDrawingBase();
             session.setDrawing(layer, paintView.getOps());
             session.dirty = true;
             setResult(RESULT_OK);

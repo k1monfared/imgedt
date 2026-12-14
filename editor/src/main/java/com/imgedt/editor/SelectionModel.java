@@ -1,4 +1,4 @@
-package com.imgedt.app.gallery;
+package com.imgedt.editor;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -9,7 +9,8 @@ import java.util.List;
  * picked, and the numbers close up when one is unpicked, as in the original.
  */
 public final class SelectionModel {
-    public static final int DEFAULT_MAX = 100;
+    /** Enough for a whole album. Android's delete request takes up to 2000. */
+    public static final int DEFAULT_MAX = 1000;
 
     private final LinkedHashSet<String> keys = new LinkedHashSet<>();
     private final int max;
@@ -28,6 +29,23 @@ public final class SelectionModel {
         if (keys.size() >= max) return false;
         keys.add(key);
         return true;
+    }
+
+    /** Picks all of these, or none of them when they don't fit. */
+    public boolean addAll(List<String> more) {
+        LinkedHashSet<String> next = new LinkedHashSet<>(keys);
+        next.addAll(more);
+        if (next.size() > max) return false;
+        keys.addAll(more);
+        return true;
+    }
+
+    public void removeAll(List<String> gone) {
+        keys.removeAll(new java.util.HashSet<>(gone));
+    }
+
+    public boolean containsAll(List<String> wanted) {
+        return keys.containsAll(wanted);
     }
 
     public boolean isSelected(String key) {
@@ -58,6 +76,25 @@ public final class SelectionModel {
 
     public void clear() {
         keys.clear();
+    }
+
+    /** Puts a new key where an old one was, keeping its number. */
+    public void replace(String from, String to) {
+        List<String> all = keys();
+        int i = all.indexOf(from);
+        if (i < 0) return;
+        all.set(i, to);
+        keys.clear();
+        keys.addAll(all);
+    }
+
+    /** Moves a picked photo to another place in the order. */
+    public void move(String key, int index) {
+        List<String> all = keys();
+        if (!all.remove(key)) return;
+        all.add(Math.max(0, Math.min(all.size(), index)), key);
+        keys.clear();
+        keys.addAll(all);
     }
 
     /** Keys in pick order. */

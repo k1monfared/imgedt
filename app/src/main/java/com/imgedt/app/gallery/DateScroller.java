@@ -83,15 +83,15 @@ public class DateScroller extends View {
             return;
         }
         fraction = fractionFor(host.firstVisible(), host.count(), host.visibleCount());
-        fadeTo(1f);
+        showNow();
         removeCallbacks(hide);
         postDelayed(hide, HIDE_DELAY_MS);
         invalidate();
     }
 
     private boolean worthShowing() {
-        // Only when the photos run to more than about four screens.
-        return host != null && host.count() > host.visibleCount() * 4 && host.visibleCount() > 0;
+        // Whenever there is something to scroll to.
+        return host != null && host.count() > host.visibleCount() && host.visibleCount() > 0;
     }
 
     /** Where the handle sits (0 top, 1 bottom) for the first photo on screen. */
@@ -153,6 +153,15 @@ public class DateScroller extends View {
         return false;
     }
 
+    /**
+     * Shows the handle at once. This runs on every scroll frame, so it must not start
+     * an animation: restarting a fade each frame keeps the handle nearly invisible.
+     */
+    private void showNow() {
+        if (fade != null) fade.cancel();
+        alpha = 1f;
+    }
+
     private void fadeTo(float target) {
         if (fade != null) fade.cancel();
         if (alpha == target) return;
@@ -210,8 +219,7 @@ public class DateScroller extends View {
                 rect.set(bl, bt, br, bt + bh);
                 canvas.drawRoundRect(rect, bh / 2f, bh / 2f, bubblePaint);
                 textPaint.setAlpha(a);
-                Paint.FontMetrics fm = textPaint.getFontMetrics();
-                canvas.drawText(label, br - dp(16), cy - (fm.ascent + fm.descent) / 2f, textPaint);
+                canvas.drawText(label, br - dp(16), com.imgedt.editor.Label.baseline(textPaint, cy), textPaint);
             }
         }
     }

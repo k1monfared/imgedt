@@ -25,6 +25,22 @@ public final class PhotoNavigator {
                 : Collections.unmodifiableList(new ArrayList<>(inOrder));
     }
 
+    /** The photo's edits moved to a copy: it takes the same place. */
+    public static synchronized void replace(Uri from, Uri to) {
+        List<Uri> next = new ArrayList<>(photos);
+        int i = next.indexOf(from);
+        if (i < 0) return;
+        next.set(i, to);
+        photos = Collections.unmodifiableList(next);
+    }
+
+    /** Drops a deleted photo. */
+    public static synchronized void remove(Uri uri) {
+        List<Uri> next = new ArrayList<>(photos);
+        next.remove(uri);
+        photos = Collections.unmodifiableList(next);
+    }
+
     /** Forgets the list, for a photo opened from somewhere other than the gallery. */
     public static synchronized void clear() {
         photos = Collections.emptyList();

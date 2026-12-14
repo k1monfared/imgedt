@@ -11,6 +11,7 @@ import android.os.Build;
 import android.provider.MediaStore;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Reads the device's photos from MediaStore, newest first. */
@@ -59,37 +60,42 @@ public final class MediaQuery {
         return ContentUris.withAppendedId(COLLECTION, id);
     }
 
-    /** All photos the app can see, newest first. Returns an empty list on failure. */
+    /** All photos the app can see, newest first by date taken. Returns an empty list on failure. */
     public static List<PhotoItem> load(ContentResolver resolver) {
         List<PhotoItem> out = new ArrayList<>();
+        // Before Android 10 there is only the full path of the file.
+        String where = Build.VERSION.SDK_INT >= 29
+                ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns.DATA;
         String[] projection = {
                 MediaStore.Images.Media._ID,
-                MediaStore.Images.Media.BUCKET_ID,
-                MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
                 MediaStore.Images.Media.DATE_TAKEN,
                 MediaStore.Images.Media.DATE_ADDED,
                 MediaStore.Images.Media.DATE_MODIFIED,
+                where,
         };
-        // DATE_TAKEN is missing for many downloads and screenshots; fall back to DATE_ADDED.
-        String order = MediaStore.Images.Media.DATE_ADDED + " DESC";
-        try (Cursor c = resolver.query(COLLECTION, projection, null, null, order)) {
+        try (Cursor c = resolver.query(COLLECTION, projection, null, null,
+                MediaStore.Images.Media.DATE_ADDED + " DESC")) {
             if (c == null) return out;
-            int idCol = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
-            int bucketCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_ID);
-            int nameCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME);
-            int takenCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN);
-            int addedCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED);
-            int modifiedCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED);
             while (c.moveToNext()) {
-                long added = c.getLong(addedCol) * 1000L;
-                long taken = c.isNull(takenCol) ? 0 : c.getLong(takenCol);
-                out.add(new PhotoItem(c.getLong(idCol), c.getLong(bucketCol),
-                        c.getString(nameCol), Math.max(added, taken),
-                        c.isNull(modifiedCol) ? 0 : c.getLong(modifiedCol)));
+                // Downloads and screenshots often have no date taken: use when they arrived.
+                long taken = c.isNull(1) ? 0 : c.getLong(1);
+                String dir = c.isNull(4) ? "" : c.getString(4);
+                if (Build.VERSION.SDK_INT < 29) dir = relative(dir);
+                out.add(new PhotoItem(c.getLong(0), dir, taken > 0 ? taken : c.getLong(2) * 1000L,
+                        c.isNull(3) ? 0 : c.getLong(3)));
             }
         } catch (RuntimeException e) {
             out.clear();
         }
+        Collections.sort(out, (a, b) -> Long.compare(b.date, a.date));
         return out;
+    }
+
+    /** "/storage/emulated/0/Pictures/a.jpg" gives "Pictures/". */
+    private static String relative(String file) {
+        String root = android.os.Environment.getExternalStorageDirectory().getAbsolutePath() + "/";
+        String path = file.startsWith(root) ? file.substring(root.length())
+                : file.replaceFirst("^/storage/[^/]+/", "");
+        return path.substring(0, path.lastIndexOf('/') + 1);
     }
 }

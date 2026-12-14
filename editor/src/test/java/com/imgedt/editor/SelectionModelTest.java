@@ -1,4 +1,4 @@
-package com.imgedt.app.gallery;
+package com.imgedt.editor;
 
 import org.junit.Test;
 
@@ -69,5 +69,35 @@ public class SelectionModelTest {
         s.toggle("a");
         s.clear();
         assertTrue(s.isEmpty());
+    }
+
+    @Test
+    public void movingAPickRenumbersTheOthers() {
+        SelectionModel m = new SelectionModel();
+        m.setAll(java.util.Arrays.asList("a", "b", "c", "d"));
+        m.move("d", 1);
+        assertEquals(java.util.Arrays.asList("a", "d", "b", "c"), m.keys());
+        m.move("a", 9);
+        assertEquals(java.util.Arrays.asList("d", "b", "c", "a"), m.keys());
+        m.move("missing", 0);
+        assertEquals(4, m.size());
+    }
+
+    @Test
+    public void aWholeAlbumIsPickedOrNotAtAll() {
+        SelectionModel m = new SelectionModel(4);
+        m.toggle("a");
+        assertTrue(m.addAll(java.util.Arrays.asList("b", "a", "c")));
+        assertEquals(java.util.Arrays.asList("a", "b", "c"), m.keys());
+        assertFalse(m.addAll(java.util.Arrays.asList("d", "e")));
+        assertEquals(3, m.size());
+        assertTrue(m.containsAll(java.util.Arrays.asList("c", "b")));
+        m.removeAll(java.util.Arrays.asList("b", "c", "z"));
+        assertEquals(java.util.Arrays.asList("a"), m.keys());
+    }
+
+    @Test
+    public void aBigAlbumFits() {
+        assertEquals(1000, new SelectionModel().max());
     }
 }

@@ -1,5 +1,6 @@
 package com.imgedt.editor.paint;
 
+import com.imgedt.editor.Label;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
@@ -74,7 +75,7 @@ final class ColorPicker {
     }
 
     private static SeekBar addBar(Context context, LinearLayout box, String label, int max, int value) {
-        TextView tv = new TextView(context);
+        TextView tv = new Label(context);
         tv.setText(label);
         tv.setPadding(0, Ui.dp(context, 12), 0, 0);
         box.addView(tv);

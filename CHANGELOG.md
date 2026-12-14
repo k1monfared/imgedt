@@ -8,16 +8,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Done or Back saves the edit over the original photo, as an editor should. The original is kept in the app, so an edited photo opens with its edit still adjustable, and Original puts it back exactly as it was. Android 10 and later ask once per photo; other file types, or a refusal, save a copy instead
+- Edits save by themselves: there is no Save or Done button. Leaving a photo writes it, and the original is kept in the app
+- Every change is kept, so Undo and Redo work at any later time, each drawn line or sticker being its own step. Original goes back to the untouched photo as one more step
+- Save a copy makes a new photo named after the original with -e1, -e2 and so on
+- "Original" undoes every step, so redo leads back, and "Last edit" redoes them all
+- Swiping shows the next photo right beside the current one, without a black screen between
+- Edit together: pick several photos and adjust them at once. Swipe to preview, Done applies to all, with Undo and Redo
+- An Albums view: every folder that holds photos, side by side
+- Long press an album or folder to select all its photos, then edit, move, delete or share them. Up to 1000 photos can be picked
+- Pinch the gallery to show 2 to 6 photos across
+- Long press and drag a thumbnail in the editor's picked strip to change the order
+- Text and stickers have two handles to resize and turn them with one finger, and two fingers work from anywhere
+- The draw screen has two icons in place of "Clear all": clear all drawings, and delete all texts
+- The crop screen can flip top to bottom as well as left to right
+- Staying inside the photo while cropping now holds when dragging the frame, when tilted and when turned back on
+- "Aa" opens text entry, not the stickers
+- Tapping selected text edits it, even when the finger shakes a little
+- The preview no longer shows a second, smaller copy of the photo after a panel or the picked strip opens
+- A power loss or crash just after an edit can no longer lead to "Undo" or "Original" emptying the photo
+- The picking bar's menu no longer falls off narrow screens or large text sizes
+- Long press and drag picks a run of photos, scrolling at the top and bottom edges
+- The picking bar is all icons in one neutral color, with a small count
+- Move picked photos to a folder or a new album (real folders under Pictures)
+- Two gallery views: Browse, with each folder as a tile at its newest photo, and All photos
+- Copy edits from a photo (adjustments, tints, blur, curves) and paste them onto one photo in the editor or many in the gallery, where Undo and Redo apply to all of them
+- The Settings tab shows the app's name and version
+- A Settings tab, starting with "Save and delete without asking" (Android 12's "Media management")
+- "Media management" is also suggested on the first run and before the first delete
+- Captions, one per photo, kept in the app and sent along when sharing a single photo
+- Delete, from the gallery or the editor. Android 11 and later move photos to the trash
+- Long press a photo to start picking; then every photo shows a circle. Slide across circles to pick several; the editor shows the count, and tapping it shows the picked photos
+- Pinch or double tap to zoom, swipe down to close, tap to hide the controls
+- Swipe left or right in the editor to go to the next or previous photo
 - Edited photos show a pencil mark in the gallery
-- Select button in the gallery for picking several photos; a tap on a photo now opens it for editing
-- Swipe the photo left or right in the editor to save it and go to the next or previous photo in the gallery
 - A date handle on the right edge of the gallery: drag it to jump through your photos, with the month and year shown as you go
 - Saving no longer has to ask about every photo: Android 12 and later offer "Media management" once, and Android 10 asks once for storage access. Android 11 still asks per photo
 
 ### Changed
+- The gallery sorts by date taken (date added when a photo has none), and the folder dropdown is replaced by the two views
+- Selection circles show in the gallery only once a photo is picked
+- Opening a photo while others are picked swipes through every photo, not just the picked ones
+- Text is centered by its letters, so it no longer looks low, and the back, menu and check symbols are icons
+- The gallery's date handle shows as soon as you scroll, and whenever there is more than one screen of photos
+- Swiping to the next or previous photo in the editor is quicker: both neighbours are loaded ahead of time
 - The editor now follows layout and feel:
-  - Cancel and done icons at the ends of the bottom bar, with crop, adjust and draw between them
+  - A rounded bar of tools: crop, text and stickers, draw, adjust
   - Adjust, Blur and Curves icons in place of the text tabs
   - sliders, which drag only from their knob
   - The tint colors as the last two rows of the list, in colors at fixed strength
@@ -25,15 +60,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Blur choices with icons
 - The crop screen follows too: its straightening wheel (-45 to +45 degrees, with the angle shown), mirror and rotate beside the wheel and lit while in effect, and cancel and done icons
 - The draw screen follows the original's: undo and redo at the top left, Clear all at the top right, the size wedge on the left edge, and a color circle that shows the color in use
-- Sharing moved to an icon in the editor and to Select in the gallery
 - The Browse button is gone from the gallery. The system photo picker is still there as "Choose photos" when the app has no photo access
 - Shapes, text, stickers and lines stay editable after you leave the Draw screen: open Draw again to move, change, delete or undo them. Drawings become flat only after a crop or rotate.
 
 ### Fixed
+- The kept original now includes the photo's location, which Android was removing, so Original restores it. This needs the media location permission
+- With "Media management" on, Android no longer asks before each save
 - Test builds now share one debug key, so a new test build installs over the last one
 - The brush now shows which color is selected
-- An unsaved edit now survives Android closing the app in the background: the crop, drawings and sliders come back
-- Saved and shared photos keep the date they were taken and the camera name, so they sort in the right place in gallery apps. Location is not copied.
+- Saved and shared photos keep the date they were taken and the camera name, so they sort in the right place in gallery apps. Edited photos do not carry the location; the original keeps it.
 
 ## [0.3.0] - 2026-12-12
 

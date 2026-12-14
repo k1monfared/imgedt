@@ -108,9 +108,9 @@ public class CropViewTest {
     @Test
     public void mirror_togglesState() {
         cropView.setBitmap(testBitmap);
-        cropView.mirror();
+        cropView.flipHorizontal();
         assertTrue(cropView.getState().mirrored);
-        cropView.mirror();
+        cropView.flipHorizontal();
         assertTrue(!cropView.getState().mirrored);
     }
 

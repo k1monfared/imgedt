@@ -1,0 +1,23 @@
+- Albums, two gallery views, copy and paste edits (approved 2026-12-13)
+    - Albums are real folders
+        - "Move" on picked photos lists existing folders under Pictures and DCIM, plus "New album"
+        - "New album" creates Pictures/<name>
+        - Android keeps the same record when a file moves, so the edit history follows it
+        - A name already taken in the destination gets " (1)", " (2)" and so on
+    - Two views, switched at the top, replacing the folder dropdown
+        - Folders
+            - Camera photos (DCIM/Camera and photos directly in DCIM or Pictures) stay loose
+            - Every other folder is a tile, placed by its newest photo, with subfolders inside
+            - Tap a tile to open it, Back goes up
+        - All photos: one flat list by date taken, or date added when a photo has no date taken
+    - Copy edits (editor menu)
+        - A checklist of the adjustments that differ from the original, with their values
+        - Adjustments, tints, blur and curves. Not crop or drawings, which are stored as a picture and positions on one photo
+    - Paste edits (picking bar)
+        - Preview of before and after, then "Apply to N photos"
+        - Only the copied settings change, as one undo step per photo
+    - Picking bar: Move, Delete, Share, and a menu with Paste edits and Save a copy
+    - Settings also shows the app's name and version
+    - Approaches considered for albums
+        - Real folders (chosen): visible to other apps, survives uninstall
+        - App-managed lists: no files move, but lost on uninstall and invisible elsewhere

@@ -41,7 +41,7 @@ public class TuneToolRow extends FrameLayout {
         this.centered = centered;
 
         // Name label (left zone, 80dp, right-aligned)
-        nameTextView = new TextView(context);
+        nameTextView = new Label(context);
         nameTextView.setGravity(Gravity.RIGHT);
         nameTextView.setTextColor(0xFFFFFFFF);
         nameTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
@@ -54,7 +54,7 @@ public class TuneToolRow extends FrameLayout {
         addView(nameTextView, nameLp);
 
         // Value label (overlays name, same position, cyan color, hidden initially)
-        valueTextView = new TextView(context);
+        valueTextView = new Label(context);
         valueTextView.setTextColor(0xFF4FC3F7);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         valueTextView.setGravity(Gravity.RIGHT);

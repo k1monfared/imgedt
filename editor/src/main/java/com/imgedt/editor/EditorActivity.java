@@ -1,75 +1,85 @@
 package com.imgedt.editor;
 
-import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ContentResolver;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.SurfaceTexture;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.Menu;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.imgedt.editor.crop.CropActivity;
-
 import com.imgedt.editor.filter.CurveChannel;
 import com.imgedt.editor.filter.FilterParams;
 import com.imgedt.editor.filter.FilterRenderer;
+import com.imgedt.editor.history.DrawOpCodec;
+import com.imgedt.editor.history.EditHistory;
+import com.imgedt.editor.history.EditSettings;
+import com.imgedt.editor.history.EditStep;
+import com.imgedt.editor.history.SharedEdits;
+import com.imgedt.editor.paint.DrawOp;
 import com.imgedt.editor.paint.PaintActivity;
 
-import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * The editor's main screen: a live preview of the photo with Crop, Draw and Tune
- * (adjustments, tint, curves, blur).
+ * The editor: one photo on screen, with crop, text and stickers, drawing and
+ * adjustments, a caption, and a circle to pick it.
  *
- * Done (or Back) saves the edit over the photo it came from, keeping the original and
- * the edit in {@link PhotoHistory}, so the photo opens again with its edit still
- * adjustable and Original can bring the photo back as it was. Share is a side action.
+ * Every change is a step in the photo's {@link PhotoHistory}, so Undo and Redo work
+ * at any later time and nothing needs saving by hand: the {@link SaveQueue} writes
+ * the photo when the person moves on.
  */
 public class EditorActivity extends Activity {
 
     public static final String EXTRA_IMAGE_URI = "image_uri";
-    /**
-     * When true, the top bar shows Done instead of Share and Save, and the edited
-     * photo is handed back with setResult: its content URI as the result's data,
-     * and the photo that was opened in {@link #EXTRA_IMAGE_URI}.
-     */
-    public static final String EXTRA_RETURN_RESULT = "return_result";
+    /** The photos to edit together. */
+    public static final String EXTRA_TOGETHER = "together";
+    /** True for photos another app shared: edits go into a copy. */
+    public static final String EXTRA_COPY_ONLY = "copy_only";
 
-    private static final int EXPORT_SHARE = 1;
-    private static final int EXPORT_RETURN = 2;
     private static final int REQUEST_CROP = 100;
     private static final int REQUEST_PAINT = 101;
-    private static final int REQUEST_WRITE_PERMISSION = 102;
-    private static final int REQUEST_WRITE_ACCESS = 103;
-    private static final int REQUEST_MANAGE_MEDIA = 104;
-    private static final String PREFS = "editor";
-    /** Set once the person has been offered Android 12's one-time "Media management" access. */
-    private static final String PREF_MANAGE_MEDIA_OFFERED = "manage_media_offered";
-
-    /** Panel tabs, then about three and a half slider rows (the cut row shows there's more), then the bottom bar. */
-    private static final int PANEL_HEIGHT_DP = 40 + 150 + 48;
     /** Longest side of the previews handed to the crop and draw screens. */
     private static final int SCREEN_PREVIEW_SIDE = 2048;
+    private static final int MAX_CAPTION = 1024;
+    private static final float MAX_ZOOM = 5f;
+    private static final float DOUBLE_TAP_ZOOM = 2.5f;
 
     // three tune modes, in the order of its icons.
     private static final int PANEL_TOOLS = 0;
@@ -86,110 +96,256 @@ public class EditorActivity extends Activity {
     private EditSession session;
     private FilterParams params;
     private FilterRenderer renderer;
+    private EditHistory history;
 
     private FrameLayout previewArea;
     private FrameLayout photoFrame;
     private TextureView previewView;
+    /** Stands in for the preview while a swiped-to photo loads in full. */
+    private ImageView placeholder;
+    /** The photo a swipe is bringing in, drawn beside the current one. */
+    private ImageView beside;
     private BlurControlView blurControl;
     private ProgressBar progress;
     private View busyShield;
+    private View topBar;
+    private LinearLayout bottomArea;
 
+    private ImageView undoButton, redoButton;
+    private TextView pickCount;
+    private ImageView pickCircle;
+    private HorizontalScrollView strip;
+    private LinearLayout stripRow;
+    private EditText captionField;
+    private LinearLayout adjustPanel;
     private FrameLayout panelContent;
     private final View[] panels = new View[3];
     private final ImageView[] panelTabs = new ImageView[3];
+    private int currentPanel;
     private TuneToolRow[] toolRows;
-    private ImageView cropTab, drawTab, tuneTab;
+    private ImageView adjustButton;
     private CurvesView curvesView;
     private final RadioDot[] curveChannelButtons = new RadioDot[4];
     private final TextView[] blurButtons = new TextView[3];
     private TintToolRow shadowTintRow, highlightTintRow;
 
-    private boolean unsaved;
-    private boolean returnResult;
+    /** The photos being edited together, or null when editing one. Nothing is saved then. */
+    private ArrayList<Uri> together;
+    private final SharedEdits shared = new SharedEdits();
+    /** While editing together: the photo on screen as it was. */
+    private EditStep own;
+    private View toolBubble;
+
     private boolean busy;
-    /** Runs again once Android 9 or older grants the storage permission. */
-    private Runnable pendingPermission;
-    /** What to do once the current photo is saved: open the next one, or null to close. */
-    private Runnable afterSave;
-    /** On Android 10, the person said no to the storage permission: ask per photo instead. */
-    private static boolean legacyPermissionRefused;
-    /** Swiping the photo sideways to the next or previous one. */
-    private float swipeDownX, swipeDownY;
-    private boolean swiping;
-    private android.animation.ValueAnimator swipeAnim;
-    /** The photo being edited, as it was opened. */
+    private boolean onSubScreen;
+    private boolean copyOnly;
     private Uri photoUri;
-    /** Where the photo's pixels come from: the kept original once the photo was edited before. */
-    private Uri sourceUri;
-    /** True when the photo was saved over before and its original is kept. */
-    private boolean hasHistory;
-    /** A write over the photo that waits for the person's agreement in a system dialog. */
-    private File pendingWrite;
-    private boolean pendingWriteIsRevert;
-    private boolean pendingFirstSave;
-    private TextView originalButton;
-    private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable compareOn = () -> {
-        if (renderer != null) renderer.setCompareMode(true);
+    /** The drawings as they were when the Draw screen opened. */
+    private List<DrawOp> drawingBefore = new ArrayList<>();
+    private SaveConsent consent;
+    private Deleter deleter;
+    private final SaveQueue.Listener saves = new SaveQueue.Listener() {
+        @Override
+        public void onSaved(Uri uri) {
+            // The preloaded copy of that photo is out of date now.
+            neighbors.drop(uri);
+            if (session != null) prefetchNeighbors();
+        }
+
+        @Override
+        public void onMoved(Uri from, Uri to) {
+            PhotoNavigator.replace(from, to);
+            Picks.MODEL.replace(from.toString(), to.toString());
+            if (from.equals(photoUri)) {
+                photoUri = to;
+                copyOnly = false;
+                setIntentPhoto(to);
+            }
+            Toast.makeText(EditorActivity.this, "Edits saved as a copy", Toast.LENGTH_SHORT).show();
+        }
+
+        @Override
+        public void onFailed(Uri uri, String message) {
+            Toast.makeText(EditorActivity.this, message, Toast.LENGTH_SHORT).show();
+        }
     };
+
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Ui.setupFullscreen(this);
-        returnResult = getIntent() != null && getIntent().getBooleanExtra(EXTRA_RETURN_RESULT, false);
         photoUri = getIntent() != null ? getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
-        sourceUri = photoUri;
+        copyOnly = getIntent() != null && getIntent().getBooleanExtra(EXTRA_COPY_ONLY, false);
+        together = getIntent() != null ? getIntent().getParcelableArrayListExtra(EXTRA_TOGETHER) : null;
+        consent = new SaveConsent(this);
+        deleter = new Deleter(this, this::onDeleted);
 
+        final ContentResolver resolver = getContentResolver();
+        DisplayMetrics screen = getResources().getDisplayMetrics();
+        final int side = Math.max(screen.widthPixels, screen.heightPixels) * 2 / 3;
+        neighbors = new NeighborCache<>(prefetcher, main::post, uri -> {
+            try {
+                return ImageUtils.decodeBitmapWithOrientation(resolver, uri, side);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                return null; // it loads the usual way when swiped to
+            }
+        });
+
+        buildLayout();
+        loadImage();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (session != null) prefetchNeighbors();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        SaveQueue.addListener(saves);
+        SaveQueue.addListener(consent);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        SaveQueue.removeListener(saves);
+        SaveQueue.removeListener(consent);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Another app may change these photos while this one is away.
+        neighbors.clear();
+        // Not on the way to the crop or draw screen: the edit is still going on.
+        if (!isFinishing() && !onSubScreen) requestSave();
+    }
+
+    @Override
+    protected void onDestroy() {
+        prefetcher.shutdownNow();
+        super.onDestroy();
+        main.removeCallbacksAndMessages(null);
+        if (isFinishing()) {
+            if (renderer != null) renderer.release();
+            renderer = null;
+            EditSession.end();
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        boolean handled = super.dispatchTouchEvent(e);
+        int action = e.getActionMasked();
+        // A lifted finger ends a change: a slider, a curve point, a tint. After
+        // the click it may have caused.
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) main.post(this::commit);
+        return handled;
+    }
+
+    // ------------------------------------------------------------- layout
+
+    private void buildLayout() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        // So the caption field never takes the keyboard by itself.
+        root.setFocusableInTouchMode(true);
 
         previewArea = new FrameLayout(this);
         FrameLayout.LayoutParams areaLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         areaLp.topMargin = dp(52);
-        areaLp.bottomMargin = dp(PANEL_HEIGHT_DP);
+        areaLp.bottomMargin = dp(120);
         root.addView(previewArea, areaLp);
 
         photoFrame = new FrameLayout(this);
         previewArea.addView(photoFrame, new FrameLayout.LayoutParams(1, 1, Gravity.CENTER));
+        beside = new ImageView(this);
+        beside.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        beside.setPadding(dp(8), dp(8), dp(8), dp(8));
+        beside.setVisibility(View.GONE);
+        previewArea.addView(beside, matchParent());
         previewView = new TextureView(this);
-        photoFrame.addView(previewView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        photoFrame.addView(previewView, matchParent());
         blurControl = new BlurControlView(this);
-        photoFrame.addView(blurControl, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        previewArea.setOnTouchListener(this::onPreviewTouch);
+        placeholder = new ImageView(this);
+        placeholder.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        placeholder.setVisibility(View.GONE);
+        photoFrame.addView(placeholder, matchParent());
+        photoFrame.addView(blurControl, matchParent());
+        setUpGestures();
         previewArea.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol || b - t != ob - ot) layoutPreview();
+            if (r - l != or - ol || b - t != ob - ot) previewArea.post(this::layoutPreview);
         });
 
-        root.addView(buildTopBar(), new FrameLayout.LayoutParams(
+        topBar = buildTopBar();
+        root.addView(topBar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.TOP));
 
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setBackgroundColor(Ui.PANEL);
-        root.addView(bottom, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(PANEL_HEIGHT_DP), Gravity.BOTTOM));
+        bottomArea = new LinearLayout(this);
+        bottomArea.setOrientation(LinearLayout.VERTICAL);
+        root.addView(bottomArea, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 
-        bottom.addView(buildPanelTabs(), new LinearLayout.LayoutParams(
+        strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setVisibility(View.GONE);
+        stripRow = new LinearLayout(this);
+        stripRow.setPadding(dp(8), dp(4), dp(8), dp(4));
+        strip.addView(stripRow);
+        bottomArea.addView(strip);
+
+        captionField = buildCaptionField();
+        LinearLayout.LayoutParams captionLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        captionLp.setMargins(dp(12), dp(4), dp(12), dp(4));
+        bottomArea.addView(captionField, captionLp);
+
+        adjustPanel = new LinearLayout(this);
+        adjustPanel.setOrientation(LinearLayout.VERTICAL);
+        adjustPanel.setVisibility(View.GONE);
+        adjustPanel.addView(buildPanelTabs(), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
         panelContent = new FrameLayout(this);
-        bottom.addView(panelContent, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        bottom.addView(buildTabBar(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        adjustPanel.addView(panelContent, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(150)));
+        bottomArea.addView(adjustPanel);
+
+        LinearLayout.LayoutParams bubbleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(52));
+        bubbleLp.gravity = Gravity.CENTER_HORIZONTAL;
+        bubbleLp.setMargins(0, dp(4), 0, dp(12));
+        toolBubble = buildToolBubble();
+        bottomArea.addView(toolBubble, bubbleLp);
+
+        bottomArea.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewArea.getLayoutParams();
+            if (lp.bottomMargin != b - t) {
+                lp.bottomMargin = b - t;
+                previewArea.post(() -> previewArea.setLayoutParams(lp));
+            }
+        });
 
         busyShield = new View(this);
         busyShield.setBackgroundColor(0x66000000);
         busyShield.setClickable(true);
         busyShield.setVisibility(View.GONE);
-        root.addView(busyShield, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(busyShield, matchParent());
         progress = new ProgressBar(this);
         progress.setVisibility(View.GONE);
         root.addView(progress, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+
+        if (together != null) {
+            captionField.setVisibility(View.GONE);
+            toolBubble.setVisibility(View.GONE);
+            adjustPanel.setVisibility(View.VISIBLE);
+            adjustPanel.setPadding(0, 0, 0, dp(8));
+        }
 
         setContentView(root);
         Ui.padForSystemBars(root);
@@ -216,313 +372,143 @@ public class EditorActivity extends Activity {
             public void onSurfaceTextureUpdated(SurfaceTexture surface) {
             }
         });
-
-        session = EditSession.get();
-        if (savedInstanceState != null && session != null && session.base != null) {
-            sessionToken = savedInstanceState.getString(STATE_TOKEN);
-            onSessionReady(savedInstanceState.getBoolean(STATE_UNSAVED));
-        } else if (savedInstanceState != null && savedInstanceState.getString(STATE_TOKEN) != null) {
-            // Android closed the app while it was in the background: rebuild the edit.
-            restoreSession(savedInstanceState);
-        } else {
-            loadImage();
-        }
     }
 
-    private static final String STATE_UNSAVED = "unsaved";
-    private static final String STATE_TOKEN = "session_token";
-    private static final String STATE_FLOATS = "params_f";
-    private static final String STATE_INTS = "params_i";
-
-    /** Ties the layers kept in the cache to this edit. */
-    private String sessionToken;
-    /** The layers' version last written to the cache, or -1. */
-    private int storedVersion = -1;
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        out.putBoolean(STATE_UNSAVED, unsaved);
-        if (session != null && sessionToken != null) {
-            out.putString(STATE_TOKEN, sessionToken);
-            out.putFloatArray(STATE_FLOATS, session.params.floatState());
-            out.putIntArray(STATE_INTS, session.params.intState());
-        }
+    private static FrameLayout.LayoutParams matchParent() {
+        return new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
-    @Override
-    protected void onStop() {
-        super.onStop();
-        // Keep the cropped photo and drawings on disk while in the background. Sliders
-        // travel in the saved state, so only crop and draw changes need writing.
-        if (isFinishing() || session == null || session.base == null || sessionToken == null) return;
-        if (session.version == storedVersion) return;
-        final int version = session.version;
-        final String token = sessionToken;
-        final Bitmap base = session.baseEdited ? session.base : null;
-        final Bitmap overlay = session.overlay;
-        final android.content.Context app = getApplicationContext();
-        new Thread(() -> {
-            try {
-                SessionStore.write(app, token, base, overlay);
-                main.post(() -> storedVersion = version);
-            } catch (IOException | RuntimeException ignored) {
-                // Without the files a restart falls back to the original photo and the sliders.
-            }
-        }, "ImgEdtKeep").start();
-    }
-
-    private void restoreSession(Bundle state) {
-        final Uri uri = getIntent() != null ? getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
-        final String token = state.getString(STATE_TOKEN);
-        final float[] floats = state.getFloatArray(STATE_FLOATS);
-        final int[] ints = state.getIntArray(STATE_INTS);
-        final boolean wasUnsaved = state.getBoolean(STATE_UNSAVED);
-        setBusy(true);
-        final android.content.Context app = getApplicationContext();
-        new Thread(() -> {
-            Bitmap base = null;
-            Bitmap overlay = null;
-            boolean baseEdited = false;
-            Source src = findSource(app, uri, false);
-            try {
-                if (SessionStore.has(this, token)) {
-                    base = SessionStore.readBase(this);
-                    baseEdited = base != null;
-                    overlay = SessionStore.readOverlay(this);
-                }
-                if (base == null && src.uri != null) {
-                    base = ImageUtils.decodeBitmapWithOrientation(getContentResolver(), src.uri);
-                }
-                if (overlay != null && base != null && (overlay.getWidth() != base.getWidth()
-                        || overlay.getHeight() != base.getHeight())) {
-                    overlay = null; // never draw a layer that doesn't line up
-                }
-            } catch (OutOfMemoryError e) {
-                base = null;
-            }
-            final Bitmap b = base;
-            final Bitmap o = overlay;
-            final boolean edited = baseEdited;
-            main.post(() -> {
-                if (isFinishing()) return;
-                setBusy(false);
-                if (b == null) {
-                    Toast.makeText(this, "Couldn't open this photo", Toast.LENGTH_SHORT).show();
-                    finish();
-                    return;
-                }
-                sourceUri = src.uri;
-                hasHistory = src.history;
-                session = EditSession.start(b);
-                session.overlay = o;
-                session.drawingBase = o; // drawings come back flat after Android closes the app
-                session.baseEdited = edited;
-                session.params.restoreState(floats, ints);
-                sessionToken = token;
-                storedVersion = session.version;
-                onSessionReady(wasUnsaved);
-            });
-        }, "ImgEdtRestore").start();
-    }
-
-    // ------------------------------------------------------------- loading
-
-    private void loadImage() {
-        Uri uri = getIntent() != null ? getIntent().getParcelableExtra(EXTRA_IMAGE_URI) : null;
-        if (uri == null) {
-            finish();
-            return;
-        }
-        setBusy(true);
-        sessionToken = Long.toHexString(System.nanoTime()) + Integer.toHexString(hashCode());
-        storedVersion = -1;
-        final android.content.Context app = getApplicationContext();
-        new Thread(() -> {
-            SessionStore.clear(app);
-            Source src = findSource(app, uri, true);
-            PhotoHistory.State state = src.state;
-            Bitmap bitmap;
-            try {
-                bitmap = state != null && state.base != null ? state.base
-                        : ImageUtils.decodeBitmapWithOrientation(getContentResolver(), src.uri);
-            } catch (OutOfMemoryError e) {
-                bitmap = null;
-            }
-            if (state != null && state.overlay != null && bitmap != null
-                    && (state.overlay.getWidth() != bitmap.getWidth()
-                    || state.overlay.getHeight() != bitmap.getHeight())) {
-                state.overlay = null; // never draw a layer that doesn't line up
-            }
-            final Bitmap result = bitmap;
-            main.post(() -> {
-                if (isFinishing()) return;
-                setBusy(false);
-                if (result == null) {
-                    Toast.makeText(this, "Couldn't open this photo", Toast.LENGTH_SHORT).show();
-                    finish();
-                    return;
-                }
-                sourceUri = src.uri;
-                hasHistory = src.history;
-                session = EditSession.start(result);
-                if (state != null) {
-                    // Saved before: the edit comes back on top of the original, still adjustable.
-                    session.baseEdited = state.base != null;
-                    session.overlay = state.overlay;
-                    session.drawingBase = state.overlay;
-                    if (state.floats != null && state.ints != null) {
-                        session.params.restoreState(state.floats, state.ints);
-                    }
-                }
-                onSessionReady(false);
-            });
-        }, "ImgEdtDecode").start();
-    }
-
-    /** Where to read a photo from, and its kept edit when it was saved over before. */
-    static final class Source {
-        Uri uri;
-        boolean history;
-        PhotoHistory.State state;
-    }
-
-    private Source findSource(android.content.Context app, Uri uri, boolean withState) {
-        Source src = new Source();
-        src.uri = uri;
-        if (returnResult || uri == null || !PhotoHistory.has(app, uri)) return src;
-        long[] now = PhotoHistory.fingerprint(app.getContentResolver(), uri);
-        if (PhotoHistory.matches(app, uri, now)) {
-            src.uri = PhotoHistory.originalUri(app, uri);
-            src.history = true;
-            if (withState) src.state = PhotoHistory.readState(app, uri);
-        } else if (now != null) {
-            // Another app changed the photo since: the kept edit no longer describes it.
-            PhotoHistory.forget(app, uri);
-        }
-        return src;
-    }
-
-    private void onSessionReady(boolean wasUnsaved) {
-        params = session.params;
-        unsaved = wasUnsaved;
-        blurControl.setParams(params);
-        blurControl.setListener(this::render);
-        buildPanels();
-        showPanel(PANEL_TOOLS);
-        selectTab(tuneTab);
-        layoutPreview();
-        startRenderer();
-        refreshOriginalButton();
-        if (pendingSlideIn) {
-            pendingSlideIn = false;
-            // Give the new photo a moment to draw before it slides into place.
-            main.postDelayed(() -> settleSwipe(0), 60);
-        } else {
-            photoFrame.setTranslationX(0);
-        }
-    }
-
-    private void startRenderer() {
-        if (renderer != null || session == null || session.base == null) return;
-        if (!previewView.isAvailable()) return;
-        renderer = new FilterRenderer(previewView, params);
-        renderer.setSourceBitmap(session.base);
-        renderer.setOverlayBitmap(session.overlay);
-        renderer.start();
-    }
-
-    /** Sizes the preview to the photo's shape, centered in the free area. */
-    private void layoutPreview() {
-        if (session == null || session.base == null) return;
-        int availW = previewArea.getWidth() - dp(16);
-        int availH = previewArea.getHeight() - dp(16);
-        if (availW <= 0 || availH <= 0) return;
-        float aspect = (float) session.base.getWidth() / session.base.getHeight();
-        int w, h;
-        if (aspect > (float) availW / availH) {
-            w = availW;
-            h = Math.round(availW / aspect);
-        } else {
-            h = availH;
-            w = Math.round(availH * aspect);
-        }
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) photoFrame.getLayoutParams();
-        if (lp.width != w || lp.height != h) {
-            lp.width = w;
-            lp.height = h;
-            photoFrame.setLayoutParams(lp);
-        }
-    }
-
-    // ---------------------------------------------------------- top bar
-
-    /** Original at the top left; Share, a side action, at the top right. */
+    /** Back, Undo and Redo at the left; the pick count, the circle and the menu at the right. */
     private View buildTopBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(4), 0, dp(4), 0);
 
-        originalButton = Ui.textButton(this, "Original");
-        originalButton.setContentDescription("Go back to the original photo");
-        originalButton.setOnClickListener(v -> confirmRevert());
-        bar.addView(originalButton);
+        ImageView back = Ui.iconButton(this, R.drawable.ic_back);
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> close());
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        undoButton = Ui.iconButton(this, R.drawable.ic_undo);
+        undoButton.setContentDescription("Undo");
+        undoButton.setOnClickListener(v -> undo());
+        bar.addView(undoButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        redoButton = Ui.iconButton(this, R.drawable.ic_redo);
+        redoButton.setContentDescription("Redo");
+        redoButton.setOnClickListener(v -> redo());
+        bar.addView(redoButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
         Ui.addSpacer(bar);
 
-        if (!returnResult) {
-            ImageView share = Ui.iconButton(this, R.drawable.ic_share);
-            share.setContentDescription("Share");
-            share.setOnClickListener(v -> share());
-            bar.addView(share, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        pickCount = new Label(this);
+        pickCount.setTextColor(Color.WHITE);
+        pickCount.setTextSize(15);
+        pickCount.setGravity(Gravity.CENTER);
+        pickCount.setOnClickListener(v -> toggleStrip());
+        bar.addView(pickCount, new LinearLayout.LayoutParams(dp(40), dp(48)));
+
+        FrameLayout hit = new FrameLayout(this);
+        pickCircle = new ImageView(this);
+        pickCircle.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        pickCircle.setPadding(dp(4), dp(4), dp(4), dp(4));
+        hit.addView(pickCircle, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+        hit.setOnClickListener(v -> togglePick());
+        bar.addView(hit, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        ImageView menu = Ui.iconButton(this, R.drawable.ic_more);
+        menu.setContentDescription("More");
+        menu.setOnClickListener(this::showMenu);
+        bar.addView(menu, new LinearLayout.LayoutParams(dp(40), dp(48)));
+        if (together != null) {
+            // Cancel, how many, Done: history, picking and the menu belong to one photo.
+            for (View v : new View[]{undoButton, redoButton, pickCount, hit, menu}) v.setVisibility(View.GONE);
+            back.setImageResource(R.drawable.ic_close);
+            back.setContentDescription("Cancel");
+            TextView title = new Label(this);
+            title.setText("Editing " + together.size() + (together.size() == 1 ? " photo" : " photos"));
+            title.setTextColor(Color.WHITE);
+            title.setTextSize(15);
+            title.setPadding(dp(8), 0, 0, 0);
+            bar.addView(title, 1);
+            ImageView done = Ui.iconButton(this, R.drawable.ic_done);
+            done.setContentDescription("Done");
+            done.setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
+            done.setOnClickListener(v -> finishTogether());
+            bar.addView(done, new LinearLayout.LayoutParams(dp(56), dp(48)));
         }
         return bar;
     }
 
-    /** Dims Original when there is nothing to go back from. */
-    private void refreshOriginalButton() {
-        if (originalButton == null) return;
-        boolean any = hasHistory || unsaved;
-        originalButton.setAlpha(any ? 1f : 0.4f);
+    private EditText buildCaptionField() {
+        EditText field = new EditText(this);
+        field.setHint("Add a caption...");
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(0xFF8A8A8E);
+        field.setTextSize(15);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        field.setMaxLines(3);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        field.setRawInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(MAX_CAPTION)});
+        field.setBackground(Ui.rounded(Ui.PANEL, dp(18)));
+        field.setPadding(dp(16), dp(9), dp(16), dp(9));
+        field.setIncludeFontPadding(false);
+        field.setOnEditorActionListener((v, id, event) -> {
+            if (id != EditorInfo.IME_ACTION_DONE) return false;
+            finishCaption();
+            return true;
+        });
+        return field;
     }
 
-    // -------------------------------------------------------- tab bar
+    /** rounded bar of tools: crop, text and stickers, draw, adjust. */
+    private View buildToolBubble() {
+        LinearLayout bubble = new LinearLayout(this);
+        bubble.setGravity(Gravity.CENTER);
+        bubble.setPadding(dp(8), 0, dp(8), 0);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0xFF1F1F21);
+        shape.setCornerRadius(dp(26));
+        bubble.setBackground(shape);
 
-    /** Cancel at the bottom left, Done at the bottom right, the tools between: layout. */
-    private View buildTabBar() {
-        LinearLayout tabBar = new LinearLayout(this);
-        tabBar.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView crop = Ui.iconButton(this, R.drawable.ic_tab_crop);
+        crop.setContentDescription("Crop and rotate");
+        crop.setOnClickListener(v -> openScreen(REQUEST_CROP, 0));
+        bubble.addView(crop, new LinearLayout.LayoutParams(dp(64), dp(48)));
 
-        ImageView cancel = Ui.iconButton(this, R.drawable.ic_close);
-        cancel.setContentDescription("Cancel");
-        cancel.setOnClickListener(v -> confirmExit());
-        tabBar.addView(cancel, new LinearLayout.LayoutParams(dp(56), dp(48)));
+        TextView text = Ui.textButton(this, "Aa");
+        text.setTextSize(18);
+        text.setContentDescription("Add text");
+        text.setOnClickListener(v -> openScreen(REQUEST_PAINT, 2));
+        bubble.addView(text, new LinearLayout.LayoutParams(dp(64), dp(48)));
 
-        cropTab = Ui.iconButton(this, R.drawable.ic_tab_crop);
-        cropTab.setContentDescription("Crop and rotate");
-        cropTab.setOnClickListener(v -> openScreen(REQUEST_CROP));
-        tabBar.addView(cropTab, new LinearLayout.LayoutParams(0, dp(48), 1));
+        ImageView draw = Ui.iconButton(this, R.drawable.ic_tab_draw);
+        draw.setContentDescription("Draw");
+        draw.setOnClickListener(v -> openScreen(REQUEST_PAINT, 0));
+        bubble.addView(draw, new LinearLayout.LayoutParams(dp(64), dp(48)));
 
-        tuneTab = Ui.iconButton(this, R.drawable.ic_tab_tune);
-        tuneTab.setContentDescription("Adjust");
-        tuneTab.setOnClickListener(v -> selectTab(tuneTab));
-        tabBar.addView(tuneTab, new LinearLayout.LayoutParams(0, dp(48), 1));
-
-        drawTab = Ui.iconButton(this, R.drawable.ic_tab_draw);
-        drawTab.setContentDescription("Draw, text and stickers");
-        drawTab.setOnClickListener(v -> openScreen(REQUEST_PAINT));
-        tabBar.addView(drawTab, new LinearLayout.LayoutParams(0, dp(48), 1));
-
-        ImageView done = Ui.iconButton(this, R.drawable.ic_done);
-        done.setContentDescription(returnResult ? "Done" : "Save");
-        done.setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
-        done.setOnClickListener(v -> finishEditing());
-        tabBar.addView(done, new LinearLayout.LayoutParams(dp(56), dp(48)));
-        return tabBar;
+        adjustButton = Ui.iconButton(this, R.drawable.ic_tab_tune);
+        adjustButton.setContentDescription("Adjust");
+        adjustButton.setOnClickListener(v -> showAdjust(adjustPanel.getVisibility() != View.VISIBLE));
+        bubble.addView(adjustButton, new LinearLayout.LayoutParams(dp(64), dp(48)));
+        return bubble;
     }
 
-    private void selectTab(ImageView selected) {
-        for (ImageView t : new ImageView[]{cropTab, drawTab, tuneTab}) {
-            t.setColorFilter(t == selected ? Ui.ACCENT : Color.WHITE, PorterDuff.Mode.SRC_IN);
+    private void showAdjust(boolean show) {
+        finishCaption();
+        adjustPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+        captionField.setVisibility(show ? View.GONE : View.VISIBLE);
+        if (show) strip.setVisibility(View.GONE);
+        adjustButton.setColorFilter(show ? Ui.ACCENT : Color.WHITE, PorterDuff.Mode.SRC_IN);
+        if (params == null) return;
+        if (show) {
+            resetZoom();
+            showPanel(currentPanel);
+        } else {
+            blurControl.setActive(false);
+            if (curvesView != null) curvesView.setVisibility(View.GONE);
         }
     }
 
@@ -558,7 +544,7 @@ public class EditorActivity extends Activity {
     }
 
     private void showPanel(int index) {
-        selectTab(tuneTab);
+        currentPanel = index;
         for (int i = 0; i < panels.length; i++) {
             if (panels[i] != null) panels[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
             panelTabs[i].setColorFilter(i == index ? Ui.ACCENT : Color.WHITE, PorterDuff.Mode.SRC_IN);
@@ -651,8 +637,6 @@ public class EditorActivity extends Activity {
         curvesView = new CurvesView(this);
         curvesView.setVisibility(View.GONE);
         curvesView.setListener(() -> {
-            unsaved = true;
-            refreshOriginalButton();
             if (renderer != null) renderer.markToneDirty();
         });
         photoFrame.addView(curvesView, new FrameLayout.LayoutParams(
@@ -669,7 +653,7 @@ public class EditorActivity extends Activity {
             RadioDot dot = new RadioDot(this, 20);
             dot.setColor(CURVE_COLORS[i]);
             item.addView(dot, new LinearLayout.LayoutParams(dp(30), dp(30)));
-            TextView tv = new TextView(this);
+            TextView tv = new Label(this);
             tv.setText(names[i]);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             tv.setTextColor(CURVE_COLORS[i]);
@@ -715,7 +699,7 @@ public class EditorActivity extends Activity {
         int[] types = {FilterParams.BLUR_OFF, FilterParams.BLUR_RADIAL, FilterParams.BLUR_LINEAR};
         for (int i = 0; i < names.length; i++) {
             final int type = types[i];
-            TextView tv = new TextView(this);
+            TextView tv = new Label(this);
             tv.setText(names[i]);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             tv.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -752,66 +736,795 @@ public class EditorActivity extends Activity {
     }
 
     private void render() {
-        unsaved = true;
-        refreshOriginalButton();
         if (renderer != null) renderer.requestRender();
     }
 
-    // --------------------------------------------------- compare (hold)
+    // ------------------------------------------------------------- loading
 
-    private boolean onPreviewTouch(View v, MotionEvent e) {
-        if (blurControl.isActive() && params != null && params.blurType != FilterParams.BLUR_OFF) {
-            return false;
+    private void loadImage() {
+        final Uri uri = photoUri;
+        if (uri == null) {
+            finish();
+            return;
         }
-        boolean canSwipe = !returnResult && !busy && session != null && renderer != null
-                && PhotoNavigator.canMove(photoUri);
+        setBusy(true);
+        if (placeholder.getVisibility() == View.VISIBLE) {
+            // The photo is already on screen: block touches without dimming it.
+            progress.setVisibility(View.GONE);
+            busyShield.setBackgroundColor(Color.TRANSPARENT);
+        }
+        final android.content.Context app = getApplicationContext();
+        SaveQueue.disk(() -> {
+            EditHistory kept = null;
+            Bitmap base = null;
+            Bitmap drawn = null;
+            Bitmap overlay = null;
+            List<DrawOp> ops = new ArrayList<>();
+            EditStep step = PhotoHistory.untouched("");
+            try {
+                kept = PhotoHistory.load(app, uri);
+                if (kept != null) step = kept.current();
+                base = SaveQueue.baseFor(app, uri, step);
+                if (base != null) {
+                    if (step.drawingBase != null) drawn = PhotoHistory.readLayer(app, uri, step.drawingBase);
+                    ops = DrawOpCodec.decode(step.ops);
+                    overlay = SaveQueue.overlayFor(drawn, ops, base.getWidth(), base.getHeight());
+                }
+            } catch (OutOfMemoryError e) {
+                base = null;
+            }
+            final EditHistory h = kept != null ? kept : new EditHistory(step);
+            final EditStep s = step;
+            final Bitmap b = base, d = drawn, o = overlay;
+            final List<DrawOp> drawings = ops;
+            main.post(() -> {
+                if (isFinishing() || !uri.equals(photoUri)) return;
+                setBusy(false);
+                if (b == null) {
+                    Toast.makeText(this, "Couldn't open this photo", Toast.LENGTH_SHORT).show();
+                    finish();
+                    return;
+                }
+                // Editing together keeps no history here, so nothing can be saved.
+                history = together == null ? h : null;
+                own = together == null ? null : s;
+                session = EditSession.start(b);
+                params = session.params;
+                putStep(together == null ? s : shared.applyTo(s), b, d, o, drawings);
+                onSessionReady();
+            });
+        });
+    }
+
+    /** Puts a step's layers and settings into the session. */
+    private void putStep(EditStep s, Bitmap base, Bitmap drawn, Bitmap overlay, List<DrawOp> ops) {
+        session.base = base;
+        session.baseEdited = s.base != null;
+        session.baseName = s.base;
+        session.drawingBase = drawn;
+        session.drawingBaseName = s.drawingBase;
+        session.drawOps = ops;
+        session.overlay = overlay;
+        session.version++;
+        session.params.restoreState(s.floats, s.ints);
+        captionField.setText(s.caption);
+    }
+
+    private void onSessionReady() {
+        blurControl.setParams(params);
+        blurControl.setListener(this::render);
+        rebuildPanels();
+        if (together != null) showAdjust(true);
+        layoutPreview();
+        startRenderer();
+        refreshHistoryButtons();
+        refreshPicks();
+        prefetchNeighbors();
+        if (pendingSlideIn) {
+            pendingSlideIn = false;
+            // Give the new photo a moment to draw before it slides into place.
+            main.postDelayed(() -> settleSwipe(0), 60);
+        } else if (swipeAnim == null || !swipeAnim.isRunning()) {
+            photoFrame.setTranslationX(0);
+        }
+    }
+
+    private void rebuildPanels() {
+        buildPanels();
+        showPanel(currentPanel);
+        if (adjustPanel.getVisibility() != View.VISIBLE) {
+            blurControl.setActive(false);
+            if (curvesView != null) curvesView.setVisibility(View.GONE);
+        }
+    }
+
+    private void startRenderer() {
+        if (renderer != null || session == null || session.base == null) return;
+        if (!previewView.isAvailable()) return;
+        renderer = new FilterRenderer(previewView, params);
+        renderer.setSourceBitmap(session.base);
+        renderer.setOverlayBitmap(session.overlay);
+        renderer.setOnFirstFrameReady(() -> placeholder.setVisibility(View.GONE));
+        renderer.start();
+    }
+
+    /** Sizes the preview to the photo's shape, centered in the free area. */
+    private void layoutPreview() {
+        if (session == null || session.base == null) return;
+        sizePhotoFrame(session.base.getWidth(), session.base.getHeight());
+    }
+
+    private void sizePhotoFrame(int photoWidth, int photoHeight) {
+        int availW = previewArea.getWidth() - dp(16);
+        int availH = previewArea.getHeight() - dp(16);
+        if (availW <= 0 || availH <= 0) return;
+        float aspect = (float) photoWidth / photoHeight;
+        int w, h;
+        if (aspect > (float) availW / availH) {
+            w = availW;
+            h = Math.round(availW / aspect);
+        } else {
+            h = availH;
+            w = Math.round(availH * aspect);
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) photoFrame.getLayoutParams();
+        if (lp.width != w || lp.height != h) {
+            lp.width = w;
+            lp.height = h;
+            photoFrame.setLayoutParams(lp);
+        }
+    }
+
+    // ------------------------------------------------------------- history
+
+    /** Adds a step if anything changed since the last one. */
+    private void commit() {
+        if (busy || session == null || session.base == null || history == null) return;
+        if (history.push(stepNow())) persist();
+    }
+
+    /** The session as a step. New crop and drawing layers are named and queued for writing. */
+    private EditStep stepNow() {
+        final android.content.Context app = getApplicationContext();
+        final Uri uri = photoUri;
+        final boolean copies = copyOnly;
+        if (session.baseEdited && session.baseName == null) {
+            session.baseName = PhotoHistory.newLayerName(false);
+            writeLayer(app, uri, copies, session.baseName, session.base);
+        }
+        if (session.drawingBase != null && session.drawingBaseName == null) {
+            session.drawingBaseName = PhotoHistory.newLayerName(true);
+            writeLayer(app, uri, copies, session.drawingBaseName, session.drawingBase);
+        }
+        // While it is being typed, the caption isn't a step yet.
+        String caption = captionField.hasFocus() ? history.current().caption
+                : captionField.getText().toString().trim();
+        return new EditStep(params.floatState(), params.intState(),
+                session.baseEdited ? session.baseName : null,
+                session.drawingBase != null ? session.drawingBaseName : null,
+                DrawOpCodec.encode(session.drawOps), caption);
+    }
+
+    private void writeLayer(android.content.Context app, Uri uri, boolean copies, String name, Bitmap layer) {
+        SaveQueue.disk(() -> {
+            try {
+                Uri at = SaveQueue.resolve(uri);
+                PhotoHistory.begin(app, at, copies);
+                PhotoHistory.writeLayer(app, at, name, layer);
+            } catch (IOException | RuntimeException e) {
+                main.post(() -> Toast.makeText(app, "Couldn't keep this change", Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
+    private void persist() {
+        refreshHistoryButtons();
+        final android.content.Context app = getApplicationContext();
+        final Uri uri = photoUri;
+        final boolean copies = copyOnly;
+        final EditHistory h = history.copy();
+        SaveQueue.disk(() -> {
+            try {
+                Uri at = SaveQueue.resolve(uri);
+                PhotoHistory.begin(app, at, copies);
+                PhotoHistory.store(app, at, h);
+            } catch (IOException | RuntimeException e) {
+                main.post(() -> Toast.makeText(app, "Couldn't keep this change", Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
+    private void undo() {
+        finishCaption();
+        if (busy || history == null) return;
+        EditStep s = history.undo();
+        if (s != null) apply(s);
+    }
+
+    private void redo() {
+        finishCaption();
+        if (busy || history == null) return;
+        EditStep s = history.redo();
+        if (s != null) apply(s);
+    }
+
+    /** Undoes everything at once: the photo before any edit, with redo leading back. */
+    private void toOriginal() {
+        finishCaption();
+        commit();
+        if (busy || history == null) return;
+        EditStep s = history.toFirst();
+        if (s != null) apply(s);
+    }
+
+    /** Redoes everything at once. */
+    private void toLastEdit() {
+        finishCaption();
+        commit();
+        if (busy || history == null) return;
+        EditStep s = history.toLast();
+        if (s != null) apply(s);
+    }
+
+    private void apply(final EditStep s) {
+        persist();
+        setBusy(true);
+        progress.setVisibility(View.GONE);
+        busyShield.setBackgroundColor(Color.TRANSPARENT);
+        final android.content.Context app = getApplicationContext();
+        final Uri uri = photoUri;
+        final Bitmap oldBase = session.base, oldDrawn = session.drawingBase;
+        final String oldBaseName = session.baseName, oldDrawnName = session.drawingBaseName;
+        final boolean wasCropped = session.baseEdited;
+        SaveQueue.disk(() -> {
+            Bitmap base = null, drawn = null, overlay = null;
+            List<DrawOp> ops = DrawOpCodec.decode(s.ops);
+            try {
+                boolean sameBase = s.base == null ? !wasCropped : s.base.equals(oldBaseName);
+                base = sameBase ? oldBase : SaveQueue.baseFor(app, uri, s);
+                if (s.drawingBase != null) {
+                    drawn = s.drawingBase.equals(oldDrawnName) ? oldDrawn
+                            : PhotoHistory.readLayer(app, uri, s.drawingBase);
+                }
+                if (base != null) overlay = SaveQueue.overlayFor(drawn, ops, base.getWidth(), base.getHeight());
+            } catch (OutOfMemoryError e) {
+                base = null;
+            }
+            final Bitmap b = base, d = drawn, o = overlay;
+            main.post(() -> {
+                if (isFinishing() || session == null) return;
+                setBusy(false);
+                if (b == null) {
+                    Toast.makeText(this, "Not enough memory for that step", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                putStep(s, b, d, o, ops);
+                rebuildPanels();
+                if (renderer != null) {
+                    renderer.setSourceBitmap(b);
+                    renderer.setOverlayBitmap(o);
+                    renderer.markToneDirty();
+                    renderer.requestRender();
+                }
+                layoutPreview();
+                refreshHistoryButtons();
+            });
+        });
+    }
+
+    private void refreshHistoryButtons() {
+        boolean undo = history != null && history.canUndo();
+        boolean redo = history != null && history.canRedo();
+        undoButton.setEnabled(undo);
+        undoButton.setAlpha(undo ? 1f : 0.35f);
+        redoButton.setEnabled(redo);
+        redoButton.setAlpha(redo ? 1f : 0.35f);
+    }
+
+    /** Ends caption typing and keeps what was typed as a step. */
+    private void finishCaption() {
+        if (!captionField.hasFocus()) return;
+        InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(captionField.getWindowToken(), 0);
+        captionField.clearFocus();
+        commit();
+    }
+
+    /** Has the photo written in the background, if it is behind its history. */
+    private void requestSave() {
+        if (together != null) {
+            keepSharedChanges();
+            return;
+        }
+        finishCaption();
+        commit();
+        if (photoUri != null) SaveQueue.save(this, photoUri);
+    }
+
+    private void close() {
+        if (together != null) {
+            cancelTogether();
+            return;
+        }
+        requestSave();
+        finish();
+    }
+
+    // --------------------------------------------------- editing together
+
+    /** Notes what was changed on the photo on screen. */
+    private void keepSharedChanges() {
+        if (own == null || session == null || busy) return;
+        shared.take(own, new EditStep(params.floatState(), params.intState(),
+                own.base, own.drawingBase, own.ops, own.caption));
+    }
+
+    /** Hands the changed settings to the gallery, which applies them to every photo. */
+    private void finishTogether() {
+        keepSharedChanges();
+        if (shared.isEmpty()) {
+            Toast.makeText(this, "Nothing was changed", Toast.LENGTH_SHORT).show();
+        } else {
+            Intent result = new Intent().putParcelableArrayListExtra(EXTRA_TOGETHER, together);
+            EditClipboard.Clip.of(shared).into(result);
+            setResult(RESULT_OK, result);
+        }
+        finish();
+    }
+
+    private void cancelTogether() {
+        keepSharedChanges();
+        if (shared.isEmpty()) {
+            finish();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("Discard these edits?")
+                .setPositiveButton("Discard", (dialog, which) -> finish())
+                .setNegativeButton("Keep editing", null)
+                .show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (captionField.hasFocus()) finishCaption();
+        else if (strip.getVisibility() == View.VISIBLE) strip.setVisibility(View.GONE);
+        else if (together == null && adjustPanel.getVisibility() == View.VISIBLE) showAdjust(false);
+        else close();
+    }
+
+    // --------------------------------------------------------------- menu
+
+    private void showMenu(View anchor) {
+        finishCaption();
+        PopupMenu menu = new PopupMenu(this, anchor);
+        Menu m = menu.getMenu();
+        m.add(0, 1, 1, "Share");
+        m.add(0, 2, 2, "Save a copy");
+        m.add(0, 3, 3, "Original").setEnabled(history != null && history.canUndo());
+        m.add(0, 6, 3, "Last edit").setEnabled(history != null && history.canRedo());
+        m.add(0, 5, 3, "Copy edits").setEnabled(history != null
+                && !EditSettings.changed(history.current()).isEmpty());
+        m.add(0, 7, 3, "Paste edits").setEnabled(history != null && EditClipboard.get(this) != null);
+        if (Deleter.canDelete(photoUri) && !copyOnly) m.add(0, 4, 4, "Delete");
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: share(); break;
+                case 2: saveCopy(); break;
+                case 3: toOriginal(); break;
+                case 6: toLastEdit(); break;
+                case 7: pasteEdits(); break;
+                case 4: delete(); break;
+                case 5: copyEdits(); break;
+                default: break;
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    /** Puts the copied edits on this photo, as one step that undo takes back. */
+    private void pasteEdits() {
+        finishCaption();
+        commit();
+        EditClipboard.Clip clip = EditClipboard.get(this);
+        if (busy || history == null || clip == null) return;
+        if (history.push(clip.applyTo(history.current()))) apply(history.current());
+        else Toast.makeText(this, "This photo already has those edits", Toast.LENGTH_SHORT).show();
+    }
+
+    /** A list of what was changed, to tick what should be copied. */
+    private void copyEdits() {
+        commit();
+        if (busy || history == null) return;
+        final EditStep now = history.current();
+        final List<EditSettings.Setting> changed = EditSettings.changed(now);
+        final boolean[] ticked = new boolean[changed.size()];
+        String[] rows = new String[changed.size()];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = changed.get(i).label(now.floats);
+            ticked[i] = true;
+        }
+        final boolean more = session != null
+                && (session.baseEdited || session.drawingBase != null || !session.drawOps.isEmpty());
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Copy edits")
+                .setMultiChoiceItems(rows, ticked, (d, i, on) -> ticked[i] = on)
+                .setPositiveButton("Copy", (d, w) -> {
+                    List<EditSettings.Setting> chosen = new ArrayList<>();
+                    for (int i = 0; i < ticked.length; i++) {
+                        if (ticked[i]) chosen.add(changed.get(i));
+                    }
+                    if (chosen.isEmpty()) return;
+                    EditClipboard.copy(this, now, chosen);
+                    Toast.makeText(this, "Copied. Paste from the three dots, here or with photos picked in the gallery."
+                            + (more ? " Crop and drawings aren't included." : ""), Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void delete() {
+        commit();
+        deleter.delete(Arrays.asList(photoUri));
+    }
+
+    private void onDeleted(List<Uri> gone) {
+        if (gone.isEmpty()) {
+            // Only the original and history went: start again from the photo as it is.
+            openPhoto(photoUri, 0);
+            return;
+        }
+        Uri next = PhotoNavigator.neighbor(photoUri, 1);
+        if (next == null) next = PhotoNavigator.neighbor(photoUri, -1);
+        for (Uri u : gone) {
+            PhotoNavigator.remove(u);
+            if (Picks.MODEL.isSelected(u.toString())) Picks.MODEL.toggle(u.toString());
+        }
+        if (next == null) finish();
+        else openPhoto(next, 1);
+    }
+
+    private void saveCopy() {
+        commit();
+        if (busy) return;
+        Toast.makeText(this, "Saving a copy", Toast.LENGTH_SHORT).show();
+        final android.content.Context app = getApplicationContext();
+        SaveQueue.copy(this, photoUri, made -> Toast.makeText(app,
+                made != null ? "Copy saved" : "Couldn't save a copy", Toast.LENGTH_SHORT).show());
+    }
+
+    // -------------------------------------------------------------- share
+
+    /** Sends the picked photos, or the one on screen with its caption. */
+    private void share() {
+        commit();
+        if (busy || renderer == null) return;
+        final List<Uri> picked = new ArrayList<>();
+        for (String key : Picks.MODEL.keys()) picked.add(Uri.parse(key));
+        if (picked.isEmpty() || (picked.size() == 1 && picked.get(0).equals(photoUri))) {
+            shareCurrent();
+            return;
+        }
+        setBusy(true);
+        for (Uri u : picked) SaveQueue.save(this, u);
+        SaveQueue.whenDone(() -> {
+            if (isFinishing()) return;
+            setBusy(false);
+            List<Uri> send = new ArrayList<>();
+            for (Uri u : picked) send.add(SaveQueue.resolve(u));
+            startSharing(ShareIntents.build(getContentResolver(), send), send.size(), "");
+        });
+    }
+
+    private void shareCurrent() {
+        setBusy(true);
+        final FilterRenderer r = renderer;
+        final Uri uri = photoUri;
+        final String caption = history.current().caption;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            Uri out = null;
+            Bitmap result = null;
+            try {
+                result = r.renderToBitmap(0, true);
+                if (result != null) {
+                    out = ImageUtils.writeShareFile(app, result, ImageUtils.readKeptExif(
+                            app.getContentResolver(), PhotoHistory.sourceFor(app, uri)));
+                }
+            } catch (Exception | OutOfMemoryError e) {
+                out = null;
+            } finally {
+                if (result != null) result.recycle();
+            }
+            final Uri file = out;
+            main.post(() -> {
+                setBusy(false);
+                if (isFinishing()) return;
+                if (file == null) {
+                    Toast.makeText(this, "Couldn't prepare the photo to share", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                startSharing(ShareIntents.build(getContentResolver(),
+                        java.util.Collections.singletonList(file)), 1, caption);
+            });
+        }, "ImgEdtExport").start();
+    }
+
+    private void startSharing(Intent send, int count, String caption) {
+        if (send == null) return;
+        if (!caption.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, caption);
+        try {
+            startActivity(Intent.createChooser(send, count == 1 ? "Share photo" : "Share " + count + " photos"));
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "No app found to share with", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // --------------------------------------------------------------- picks
+
+    private void togglePick() {
+        if (!Picks.MODEL.toggle(photoUri.toString())) {
+            Toast.makeText(this, "You can pick up to " + Picks.MODEL.max() + " photos", Toast.LENGTH_SHORT).show();
+        }
+        refreshPicks();
+    }
+
+    private void refreshPicks() {
+        if (together != null) return;
+        boolean can = Deleter.canDelete(photoUri) || PhotoNavigator.canMove(photoUri);
+        boolean picked = Picks.MODEL.isSelected(photoUri.toString());
+        pickCircle.setImageResource(picked ? R.drawable.ic_done : 0);
+        pickCircle.setBackground(Ui.circle(picked ? Ui.ACCENT : 0x33000000, Color.WHITE, dp(2)));
+        ((View) pickCircle.getParent()).setVisibility(can ? View.VISIBLE : View.GONE);
+        ((View) pickCircle.getParent()).setContentDescription(picked ? "Picked" : "Pick this photo");
+        int n = Picks.MODEL.size();
+        pickCount.setText(n > 0 ? String.valueOf(n) : "");
+        pickCount.setContentDescription(n + " picked");
+        if (n == 0) strip.setVisibility(View.GONE);
+        if (strip.getVisibility() == View.VISIBLE) fillStrip();
+    }
+
+    private void toggleStrip() {
+        if (Picks.MODEL.isEmpty()) return;
+        boolean show = strip.getVisibility() != View.VISIBLE;
+        if (show) showAdjust(false);
+        strip.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) fillStrip();
+    }
+
+    /** Thumbnails of the picked photos: a tap goes to one, a long press drags it to a new place. */
+    private void fillStrip() {
+        stripRow.removeAllViews();
+        final ContentResolver resolver = getContentResolver();
+        for (String key : Picks.MODEL.keys()) {
+            final Uri uri = Uri.parse(key);
+            ImageView thumb = new ImageView(this);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setPadding(dp(2), dp(2), dp(2), dp(2));
+            if (uri.equals(photoUri)) thumb.setBackgroundColor(Ui.ACCENT);
+            thumb.setContentDescription("Picked photo");
+            thumb.setOnClickListener(v -> {
+                if (busy || uri.equals(photoUri)) return;
+                requestSave();
+                openPhoto(uri, 1);
+            });
+            dragToReorder(thumb, key);
+            stripRow.addView(thumb, new LinearLayout.LayoutParams(dp(60), dp(60)));
+            prefetcher.execute(() -> {
+                Bitmap small = ImageUtils.decodeBitmapWithOrientation(resolver, uri, dp(60));
+                main.post(() -> thumb.setImageBitmap(small));
+            });
+        }
+    }
+
+    private void dragToReorder(View thumb, String key) {
+        final boolean[] dragging = {false};
+        thumb.setOnLongClickListener(v -> {
+            dragging[0] = true;
+            v.setAlpha(0.6f);
+            v.getParent().requestDisallowInterceptTouchEvent(true); // the strip stays put
+            return true;
+        });
+        thumb.setOnTouchListener((v, event) -> {
+            if (!dragging[0]) return false;
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_MOVE) {
+                int[] row = new int[2];
+                stripRow.getLocationOnScreen(row);
+                int at = (int) ((event.getRawX() - row[0] - stripRow.getPaddingLeft()) / v.getWidth());
+                at = Math.max(0, Math.min(stripRow.getChildCount() - 1, at));
+                if (at != stripRow.indexOfChild(v)) {
+                    Picks.MODEL.move(key, at);
+                    // The others move around it: taking this one out would end the drag.
+                    for (int i = stripRow.indexOfChild(v); i < at; i++) {
+                        View next = stripRow.getChildAt(i + 1);
+                        stripRow.removeView(next);
+                        stripRow.addView(next, i);
+                    }
+                    for (int i = stripRow.indexOfChild(v); i > at; i--) {
+                        View before = stripRow.getChildAt(i - 1);
+                        stripRow.removeView(before);
+                        stripRow.addView(before, i);
+                    }
+                }
+                // Near either side the strip scrolls on.
+                int[] edge = new int[2];
+                strip.getLocationOnScreen(edge);
+                float x = event.getRawX() - edge[0];
+                if (x < dp(40)) strip.scrollBy(-dp(8), 0);
+                else if (x > strip.getWidth() - dp(40)) strip.scrollBy(dp(8), 0);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                dragging[0] = false;
+                v.setAlpha(1f);
+                v.setPressed(false);
+            }
+            return true;
+        });
+    }
+
+    // ------------------------------------------------------------ gestures
+
+    private float downX, downY, lastX, lastY;
+    private boolean swiping, closing, comparing, moved;
+    private float zoom = 1f;
+    private android.animation.ValueAnimator swipeAnim;
+    private final Runnable compareOn = () -> {
+        comparing = true;
+        if (renderer != null) renderer.setCompareMode(true);
+    };
+
+    private void setUpGestures() {
+        final ScaleGestureDetector pinch = new ScaleGestureDetector(this,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(ScaleGestureDetector d) {
+                        setZoom(zoom * d.getScaleFactor());
+                        return true;
+                    }
+                });
+        final GestureDetector taps = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (captionField.hasFocus()) finishCaption();
+                else if (!comparing) setControlsShown(topBar.getVisibility() != View.VISIBLE);
+                return true;
+            }
+
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                if (zoom > 1f) resetZoom();
+                else setZoom(DOUBLE_TAP_ZOOM);
+                return true;
+            }
+        });
+        previewArea.setOnTouchListener((v, e) -> {
+            if (blurControl.isActive() && params != null && params.blurType != FilterParams.BLUR_OFF) {
+                return false;
+            }
+            pinch.onTouchEvent(e);
+            taps.onTouchEvent(e);
+            onPhotoTouch(e);
+            return true;
+        });
+    }
+
+    private void onPhotoTouch(MotionEvent e) {
+        boolean ready = !busy && session != null && renderer != null;
+        int slop = ViewConfiguration.get(this).getScaledTouchSlop();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                swipeDownX = e.getX();
-                swipeDownY = e.getY();
-                swiping = false;
-                main.postDelayed(compareOn, 120);
-                return true;
+                downX = lastX = e.getX();
+                downY = lastY = e.getY();
+                swiping = closing = comparing = moved = false;
+                main.postDelayed(compareOn, 250);
+                break;
             case MotionEvent.ACTION_POINTER_DOWN:
+                endCompare();
                 if (swiping) settleSwipe(0);
-                swiping = false;
-                return true;
+                if (closing) settleDrag();
+                swiping = closing = false;
+                moved = true;
+                break;
             case MotionEvent.ACTION_MOVE: {
-                float dx = e.getX() - swipeDownX;
-                float dy = e.getY() - swipeDownY;
-                if (!swiping && canSwipe && e.getPointerCount() == 1
-                        && Math.abs(dx) > dp(12) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
-                    swiping = true;
-                    main.removeCallbacks(compareOn);
-                    if (renderer != null) renderer.setCompareMode(false);
+                float dx = e.getX() - downX;
+                float dy = e.getY() - downY;
+                if (!moved && Math.hypot(dx, dy) > slop) {
+                    moved = true;
+                    if (!comparing) main.removeCallbacks(compareOn);
+                    if (zoom <= 1f && e.getPointerCount() == 1 && !comparing) {
+                        if (ready && Math.abs(dx) > Math.abs(dy) * 1.5f
+                                && PhotoNavigator.canMove(photoUri)) {
+                            swiping = true;
+                        } else if (dy > Math.abs(dx) * 1.5f) {
+                            closing = true;
+                        }
+                    }
                 }
                 if (swiping) {
                     // The photo follows the finger, slowed down where there is nothing to go to.
                     int step = dx < 0 ? 1 : -1;
                     boolean open = PhotoNavigator.neighbor(photoUri, step) != null;
                     photoFrame.setTranslationX(open ? dx : dx / 4f);
+                    showBeside(open ? dx : 0);
+                } else if (closing) {
+                    photoFrame.setTranslationY(Math.max(0, dy));
+                } else if (zoom > 1f && moved && e.getPointerCount() == 1) {
+                    pan(e.getX() - lastX, e.getY() - lastY);
                 }
-                return true;
+                lastX = e.getX();
+                lastY = e.getY();
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_UP: {
+                // Carry on panning with the finger that stays.
+                int stays = e.getActionIndex() == 0 ? 1 : 0;
+                lastX = e.getX(stays);
+                lastY = e.getY(stays);
+                break;
             }
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                main.removeCallbacks(compareOn);
-                if (renderer != null) renderer.setCompareMode(false);
+            case MotionEvent.ACTION_CANCEL: {
+                endCompare();
+                boolean lifted = e.getActionMasked() == MotionEvent.ACTION_UP;
+                float dx = e.getX() - downX;
                 if (swiping) {
-                    swiping = false;
-                    float dx = e.getX() - swipeDownX;
                     int step = dx < 0 ? 1 : -1;
-                    boolean far = Math.abs(dx) > previewArea.getWidth() / 4f;
-                    if (e.getActionMasked() == MotionEvent.ACTION_UP && far
+                    if (lifted && Math.abs(dx) > previewArea.getWidth() / 4f
                             && PhotoNavigator.neighbor(photoUri, step) != null) {
                         moveTo(step);
                     } else {
                         settleSwipe(0);
                     }
+                } else if (closing) {
+                    if (lifted && e.getY() - downY > dp(140)) close();
+                    else settleDrag();
                 }
-                return true;
+                swiping = closing = false;
+                break;
+            }
+            default:
+                break;
         }
-        return true;
+    }
+
+    private void endCompare() {
+        main.removeCallbacks(compareOn);
+        if (renderer != null) renderer.setCompareMode(false);
+    }
+
+    private void setZoom(float z) {
+        zoom = Math.max(1f, Math.min(MAX_ZOOM, z));
+        photoFrame.setScaleX(zoom);
+        photoFrame.setScaleY(zoom);
+        pan(0, 0);
+    }
+
+    /** Moves a zoomed photo, never past its own edges. */
+    private void pan(float dx, float dy) {
+        float maxX = Math.max(0, (photoFrame.getWidth() * zoom - previewArea.getWidth()) / 2f);
+        float maxY = Math.max(0, (photoFrame.getHeight() * zoom - previewArea.getHeight()) / 2f);
+        photoFrame.setTranslationX(Math.max(-maxX, Math.min(maxX, photoFrame.getTranslationX() + dx)));
+        photoFrame.setTranslationY(Math.max(-maxY, Math.min(maxY, photoFrame.getTranslationY() + dy)));
+    }
+
+    private void resetZoom() {
+        zoom = 1f;
+        photoFrame.setScaleX(1f);
+        photoFrame.setScaleY(1f);
+        photoFrame.setTranslationX(0);
+        photoFrame.setTranslationY(0);
+    }
+
+    /** A tap on the photo hides everything around it, and another brings it back. */
+    private void setControlsShown(boolean shown) {
+        // Invisible rather than gone, so the photo doesn't move.
+        topBar.setVisibility(shown ? View.VISIBLE : View.INVISIBLE);
+        bottomArea.setVisibility(shown ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private void settleDrag() {
+        photoFrame.animate().translationY(0).setDuration(150).start();
     }
 
     /** Slides the photo to {@code target} (a translation), then runs {@code then}. */
@@ -820,7 +1533,11 @@ public class EditorActivity extends Activity {
         swipeAnim = android.animation.ValueAnimator.ofFloat(photoFrame.getTranslationX(), target);
         swipeAnim.setDuration(180);
         swipeAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
-        swipeAnim.addUpdateListener(a -> photoFrame.setTranslationX((float) a.getAnimatedValue()));
+        swipeAnim.addUpdateListener(a -> {
+            float x = (float) a.getAnimatedValue();
+            photoFrame.setTranslationX(x);
+            showBeside(x);
+        });
         if (then != null) {
             swipeAnim.addListener(new android.animation.AnimatorListenerAdapter() {
                 private boolean cancelled;
@@ -839,73 +1556,99 @@ public class EditorActivity extends Activity {
         swipeAnim.start();
     }
 
+    /** Places the neighbour a photo moved by {@code x} is uncovering, so no gap shows. */
+    private void showBeside(float x) {
+        Bitmap next = null;
+        int step = x < 0 ? 1 : -1;
+        if (x != 0 && zoom <= 1f) {
+            Uri uri = PhotoNavigator.neighbor(photoUri, step);
+            if (uri != null) next = neighbors.get(uri);
+        }
+        if (next == null) {
+            beside.setVisibility(View.GONE);
+            return;
+        }
+        beside.setImageBitmap(next);
+        beside.setTranslationX(x + step * previewArea.getWidth());
+        beside.setVisibility(View.VISIBLE);
+    }
+
     private void settleSwipe(float target) {
         slidePhoto(target, null);
     }
 
-    /**
-     * Saves this photo the way Done does, then opens its neighbour in the gallery's
-     * order: +1 the next (older) photo, -1 the previous (newer) one.
-     */
+    /** Opens the neighbour in the list's order: +1 the next photo, -1 the previous. */
     private void moveTo(int step) {
         Uri next = PhotoNavigator.neighbor(photoUri, step);
-        if (next == null || busy || renderer == null || session == null) {
+        if (next == null || busy || session == null) {
             settleSwipe(0);
             return;
         }
+        requestSave();
         float width = previewArea.getWidth();
-        slidePhoto(-step * width, () -> {
-            afterSave = () -> openPhoto(next, step);
-            finishEditing();
-        });
+        slidePhoto(-step * width, () -> openPhoto(next, step));
+    }
+
+    private void setIntentPhoto(Uri uri) {
+        Intent i = getIntent() != null ? new Intent(getIntent()) : new Intent();
+        i.putExtra(EXTRA_IMAGE_URI, uri);
+        i.putExtra(EXTRA_COPY_ONLY, copyOnly);
+        i.setData(uri);
+        setIntent(i);
     }
 
     /** Opens another photo in this same editor, sliding it in from the side it came from. */
     private void openPhoto(Uri uri, int step) {
-        Intent i = getIntent() != null ? new Intent(getIntent()) : new Intent();
-        i.putExtra(EXTRA_IMAGE_URI, uri);
-        i.setData(uri);
-        setIntent(i);
         photoUri = uri;
-        sourceUri = uri;
-        hasHistory = false;
-        unsaved = false;
-        closeAfterRevert = false;
+        setIntentPhoto(uri);
+        history = null;
+        own = null;
+        refreshHistoryButtons();
         if (session != null) session.end();
         session = null;
         if (renderer != null) renderer.release();
         renderer = null;
-        photoFrame.setTranslationX(step * previewArea.getWidth());
-        pendingSlideIn = true;
+        resetZoom();
+        captionField.setText("");
+        Bitmap ready = neighbors.get(uri);
+        pendingSlideIn = ready == null;
+        // A photo that is ready has already slid in beside the last one.
+        beside.setVisibility(View.GONE);
+        photoFrame.setTranslationX(ready != null ? 0 : step * previewArea.getWidth());
+        placeholder.setVisibility(View.GONE);
+        if (ready != null) {
+            placeholder.setImageBitmap(ready);
+            placeholder.setVisibility(View.VISIBLE);
+            sizePhotoFrame(ready.getWidth(), ready.getHeight());
+        }
+        // Start on the next neighbours now, ready for another swipe.
+        prefetchNeighbors();
+        refreshPicks();
         loadImage();
     }
 
     /** Set while a photo opened by a swipe waits to slide into place. */
     private boolean pendingSlideIn;
 
-    /**
-     * Leaves the photo once it is saved (or needed no saving): opens the next photo when
-     * a swipe asked for it, otherwise closes the editor.
-     */
-    private void leave() {
-        Runnable then = afterSave;
-        afterSave = null;
-        if (then != null) then.run();
-        else finish();
-    }
+    /** Screen-sized copies of the photos a swipe can reach. */
+    private NeighborCache<Uri, Bitmap> neighbors;
+    private final ExecutorService prefetcher = Executors.newSingleThreadExecutor();
 
-    /** The save didn't happen: stay on this photo and bring it back into place. */
-    private void stayHere() {
-        afterSave = null;
-        if (photoFrame.getTranslationX() != 0) settleSwipe(0);
+    private void prefetchNeighbors() {
+        neighbors.keep(Arrays.asList(PhotoNavigator.neighbor(photoUri, 1),
+                PhotoNavigator.neighbor(photoUri, -1)));
     }
 
     // --------------------------------------------------- crop and draw
 
-    private void openScreen(int request) {
+    private void openScreen(int request, int tab) {
+        finishCaption();
+        commit();
         if (busy || renderer == null || session == null) return;
         setBusy(true);
-        FilterRenderer r = renderer;
+        resetZoom();
+        drawingBefore = DrawOp.copyAll(session.drawOps);
+        final FilterRenderer r = renderer;
         new Thread(() -> {
             Bitmap withOverlay = r.renderToBitmap(SCREEN_PREVIEW_SIDE, true);
             Bitmap withoutOverlay = request == REQUEST_PAINT && session.overlay != null
@@ -916,8 +1659,8 @@ public class EditorActivity extends Activity {
                 session.preview = withOverlay;
                 session.previewNoOverlay = withoutOverlay;
                 Class<?> target = request == REQUEST_CROP ? CropActivity.class : PaintActivity.class;
-                selectTab(request == REQUEST_CROP ? cropTab : drawTab);
-                startActivityForResult(new Intent(this, target), request);
+                onSubScreen = true;
+                startActivityForResult(new Intent(this, target).putExtra(PaintActivity.EXTRA_TAB, tab), request);
                 overridePendingTransition(0, 0);
             });
         }, "ImgEdtPreview").start();
@@ -926,450 +1669,42 @@ public class EditorActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_MANAGE_MEDIA) {
-            // Whatever was chosen, ask Android again: with the access on it says yes by itself.
-            File file = pendingWrite;
-            pendingWrite = null;
-            if (file != null && session != null) writeOver(file, pendingWriteIsRevert, pendingFirstSave);
-            return;
-        }
-        if (requestCode == REQUEST_WRITE_ACCESS) {
-            File file = pendingWrite;
-            pendingWrite = null;
-            if (file == null || session == null) return;
-            if (resultCode == RESULT_OK) writeOver(file, pendingWriteIsRevert, pendingFirstSave);
-            else onWriteRefused(file, pendingWriteIsRevert, pendingFirstSave);
-            return;
-        }
+        consent.onActivityResult(requestCode, resultCode);
+        deleter.onActivityResult(requestCode, resultCode);
+        if (requestCode != REQUEST_CROP && requestCode != REQUEST_PAINT) return;
+        onSubScreen = false;
         if (session == null) return;
         session.clearPreviews();
-        if (resultCode == RESULT_OK) {
-            unsaved = true;
-            refreshOriginalButton();
-            if (renderer != null) {
-                renderer.setSourceBitmap(session.base);
-                renderer.setOverlayBitmap(session.overlay);
+        if (resultCode != RESULT_OK) return;
+        if (requestCode == REQUEST_PAINT) {
+            // The Draw screen hands back a flat picture. Rebuild it from the
+            // objects, one step for each that was added.
+            EditStep now = stepNow();
+            boolean pushed = false;
+            for (byte[] ops : DrawOpCodec.encodedPrefixes(drawingBefore, session.drawOps)) {
+                pushed |= history.push(now.withOps(ops));
             }
-            layoutPreview();
+            if (pushed) persist();
+        } else if (history.push(stepNow())) {
+            persist();
         }
-        selectTab(tuneTab);
-    }
-
-    // ---------------------------------------------------- save / share
-
-    /** Done and Back: hand the photo back, or save it over the original. */
-    private void finishEditing() {
-        if (busy || renderer == null || session == null) return;
-        if (returnResult) {
-            done();
-            return;
+        if (renderer != null) {
+            renderer.setSourceBitmap(session.base);
+            renderer.setOverlayBitmap(session.overlay);
         }
-        if (!unsaved) {
-            leave();
-            return;
-        }
-        if (!session.baseEdited && session.overlay == null && !params.hasAnyAdjustment()) {
-            // Every edit was taken back: the photo goes back to how it was.
-            if (hasHistory) revertToOriginal(true);
-            else leave();
-            return;
-        }
-        saveOverOriginal();
-    }
-
-    /**
-     * Saves the edit over the photo it came from. The original is kept first, so the
-     * photo can always go back. Photos that can't be changed get an edited copy.
-     */
-    private void saveOverOriginal() {
-        if (needsPermissionFirst(this::saveOverOriginal)) return;
-        setBusy(true);
-        FilterRenderer r = renderer;
-        final android.content.Context app = getApplicationContext();
-        final Uri target = photoUri;
-        final Uri source = sourceUri;
-        new Thread(() -> {
-            Bitmap result = null;
-            File encoded = null;
-            String error = null;
-            boolean copy = false;
-            boolean firstSave = false;
-            try {
-                result = r.renderToBitmap(0, true);
-                if (result == null) throw new IOException("Couldn't render the photo");
-                java.util.Map<String, String> exif = ImageUtils.readKeptExif(getContentResolver(), source);
-                Bitmap.CompressFormat format = PhotoWriter.formatFor(getContentResolver().getType(target));
-                if (format == null) {
-                    // A type that can't be written back, such as HEIF: keep an edited copy.
-                    ImageUtils.saveToGallery(app, result, exif);
-                    copy = true;
-                } else {
-                    encoded = PhotoWriter.encode(app, result, format, exif);
-                    firstSave = PhotoHistory.keepOriginal(app, target);
-                }
-            } catch (Exception e) {
-                error = "Couldn't save the photo";
-            } catch (OutOfMemoryError e) {
-                error = "Not enough memory for this photo";
-            } finally {
-                if (result != null) result.recycle();
-            }
-            final String err = error;
-            final boolean savedCopy = copy;
-            final File file = encoded;
-            final boolean first = firstSave;
-            main.post(() -> {
-                if (isFinishing()) return;
-                if (err != null || file == null) {
-                    setBusy(false);
-                    if (err != null) {
-                        if (file != null) //noinspection ResultOfMethodCallIgnored
-                            file.delete();
-                        Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
-                        stayHere();
-                    } else if (savedCopy) {
-                        unsaved = false;
-                        Toast.makeText(this, "This kind of photo can't be replaced, so the edit was saved as a copy in Pictures/"
-                                + ImageUtils.SAVE_FOLDER, Toast.LENGTH_LONG).show();
-                        leave();
-                    }
-                    return;
-                }
-                writeOver(file, false, first);
-            });
-        }, "ImgEdtSave").start();
-    }
-
-    /**
-     * Writes {@code file} over the photo. On success a save records the edit in the
-     * history and closes; a revert drops the history and reloads the original.
-     */
-    private void writeOver(File file, boolean revert, boolean firstSave) {
-        setBusy(true);
-        final android.content.Context app = getApplicationContext();
-        final Uri target = photoUri;
-        final FilterParams p = session.params;
-        final Bitmap croppedBase = session.baseEdited ? session.base : null;
-        final Bitmap overlay = session.overlay;
-        new Thread(() -> {
-            PhotoWriter.Result res = PhotoWriter.writeOver(app, file, target, !legacyPermissionRefused);
-            if (res.written) {
-                try {
-                    if (revert) {
-                        PhotoHistory.forget(app, target);
-                    } else {
-                        PhotoHistory.writeState(app, target, p, croppedBase, overlay);
-                        long[] fp = PhotoHistory.fingerprint(file);
-                        if (fp != null) PhotoHistory.recordWritten(app, target, fp);
-                    }
-                } catch (IOException | RuntimeException ignored) {
-                    // The photo is saved; only reopening it with its edit is lost.
-                }
-                if (!revert) //noinspection ResultOfMethodCallIgnored
-                    file.delete();
-            }
-            main.post(() -> {
-                if (isFinishing()) return;
-                setBusy(false);
-                if (res.written) {
-                    onWritten(revert);
-                } else if (res.consent != null) {
-                    pendingWrite = file;
-                    pendingWriteIsRevert = revert;
-                    pendingFirstSave = firstSave;
-                    if (!offerManageMedia(res.consent)) askConsent(res.consent);
-                } else if (res.needsPermission) {
-                    pendingPermission = () -> writeOver(file, revert, firstSave);
-                    requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
-                            REQUEST_WRITE_PERMISSION);
-                } else {
-                    onWriteRefused(file, revert, firstSave);
-                }
-            });
-        }, "ImgEdtWrite").start();
-    }
-
-    private void askConsent(android.content.IntentSender consent) {
-        try {
-            startIntentSenderForResult(consent, REQUEST_WRITE_ACCESS, null, 0, 0, 0);
-        } catch (android.content.IntentSender.SendIntentException e) {
-            File file = pendingWrite;
-            pendingWrite = null;
-            if (file != null) onWriteRefused(file, pendingWriteIsRevert, pendingFirstSave);
-        }
-    }
-
-    /**
-     * Android 12 and later: before the first per-photo question, offer the one-time
-     * "Media management" access that lets ImgEdt save edits without asking each time.
-     * Returns true when the offer is showing; the write goes on once it is answered.
-     */
-    private boolean offerManageMedia(android.content.IntentSender consent) {
-        if (android.os.Build.VERSION.SDK_INT < 31) return false;
-        if (android.provider.MediaStore.canManageMedia(this)) return false;
-        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        if (prefs.getBoolean(PREF_MANAGE_MEDIA_OFFERED, false)) return false;
-        prefs.edit().putBoolean(PREF_MANAGE_MEDIA_OFFERED, true).apply();
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Save edits without asking each time?")
-                .setMessage("Android asks before ImgEdt changes each photo. Turn on \"Media management\" for ImgEdt once, and edits save straight away.")
-                .setPositiveButton("Turn on", (d, w) -> {
-                    Intent settings = new Intent(android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA,
-                            Uri.fromParts("package", getPackageName(), null));
-                    try {
-                        startActivityForResult(settings, REQUEST_MANAGE_MEDIA);
-                    } catch (RuntimeException e) {
-                        askConsent(consent);
-                    }
-                })
-                .setNegativeButton("Ask each time", (d, w) -> askConsent(consent))
-                .setCancelable(false)
-                .show();
-        return true;
-    }
-
-    private void onWritten(boolean revert) {
-        if (revert && !closeAfterRevert) {
-            hasHistory = false;
-            unsaved = false;
-            session.end();
-            if (renderer != null) renderer.release();
-            renderer = null;
-            loadImage();
-            return;
-        }
-        unsaved = false;
-        leave();
-    }
-
-    /** Set when a revert is the last step before closing (every edit was taken back). */
-    private boolean closeAfterRevert;
-
-    /** Android or the person said no to changing the photo. */
-    private void onWriteRefused(File file, boolean revert, boolean firstSave) {
-        if (revert) {
-            Toast.makeText(this, "ImgEdt wasn't allowed to change this photo", Toast.LENGTH_SHORT).show();
-            closeAfterRevert = false;
-            stayHere();
-            return;
-        }
-        final android.content.Context app = getApplicationContext();
-        if (firstSave) PhotoHistory.forget(app, photoUri); // the photo is untouched
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setMessage("ImgEdt can't change this photo. Save the edit as a copy in Pictures/"
-                        + ImageUtils.SAVE_FOLDER + " instead?")
-                .setPositiveButton("Save a copy", (d, w) -> saveCopy(file))
-                .setNegativeButton("Keep editing", (d, w) -> {
-                    //noinspection ResultOfMethodCallIgnored
-                    file.delete();
-                    stayHere();
-                })
-                .setCancelable(false)
-                .show();
-    }
-
-    private void saveCopy(File file) {
-        setBusy(true);
-        final android.content.Context app = getApplicationContext();
-        new Thread(() -> {
-            boolean ok;
-            try {
-                ImageUtils.copyToGallery(app, Uri.fromFile(file));
-                ok = true;
-            } catch (IOException | RuntimeException e) {
-                ok = false;
-            }
-            //noinspection ResultOfMethodCallIgnored
-            file.delete();
-            final boolean saved = ok;
-            main.post(() -> {
-                setBusy(false);
-                if (isFinishing()) return;
-                if (!saved) {
-                    Toast.makeText(this, "Couldn't save the photo", Toast.LENGTH_SHORT).show();
-                    stayHere();
-                    return;
-                }
-                unsaved = false;
-                Toast.makeText(this, "Saved a copy in Pictures/" + ImageUtils.SAVE_FOLDER, Toast.LENGTH_SHORT).show();
-                leave();
-            });
-        }, "ImgEdtCopy").start();
-    }
-
-    /** Puts the kept original back over the photo, and drops the history. */
-    private void revertToOriginal(boolean thenClose) {
-        File original = PhotoHistory.originalFile(getApplicationContext(), photoUri);
-        if (!original.isFile()) {
-            hasHistory = false;
-            return;
-        }
-        if (needsPermissionFirst(() -> revertToOriginal(thenClose))) return;
-        closeAfterRevert = thenClose;
-        writeOver(original, true, false);
-    }
-
-    /** Android 9 and older ask for the storage permission before a photo can change. */
-    private boolean needsPermissionFirst(Runnable then) {
-        if (ImageUtils.needsLegacyWritePermission() && PhotoWriter.isMediaStore(photoUri)
-                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
-            pendingPermission = then;
-            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_WRITE_PERMISSION);
-            return true;
-        }
-        return false;
+        layoutPreview();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        if (requestCode == REQUEST_WRITE_PERMISSION) {
-            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            Runnable then = pendingPermission;
-            pendingPermission = null;
-            if (granted && then != null) {
-                then.run();
-            } else if (!granted && android.os.Build.VERSION.SDK_INT == 29 && then != null) {
-                // Android 10 can still ask about this one photo instead.
-                legacyPermissionRefused = true;
-                then.run();
-            } else if (!granted) {
-                Toast.makeText(this, "Saving needs access to your photos", Toast.LENGTH_SHORT).show();
-                stayHere();
-            }
-        }
-    }
-
-    private void share() {
-        if (busy || renderer == null) return;
-        export(EXPORT_SHARE);
-    }
-
-    /** Hands the edited photo back to the screen that opened the editor. */
-    private void done() {
-        if (busy || renderer == null) return;
-        if (!unsaved) {
-            setResult(RESULT_CANCELED);
-            finish();
-            return;
-        }
-        export(EXPORT_RETURN);
-    }
-
-    private void export(int mode) {
-        setBusy(true);
-        FilterRenderer r = renderer;
-        final Uri source = sourceUri;
-        new Thread(() -> {
-            String error = null;
-            Uri uri = null;
-            Bitmap result = null;
-            try {
-                result = r.renderToBitmap(0, true);
-                java.util.Map<String, String> exif =
-                        ImageUtils.readKeptExif(getContentResolver(), source);
-                if (result == null) {
-                    error = "Couldn't render the photo";
-                } else {
-                    uri = ImageUtils.writeShareFile(this, result, exif);
-                }
-            } catch (Exception e) {
-                error = "Couldn't prepare the photo to share";
-            } catch (OutOfMemoryError e) {
-                error = "Not enough memory for this photo";
-            } finally {
-                if (result != null) result.recycle();
-            }
-            final String err = error;
-            final Uri out = uri;
-            main.post(() -> {
-                setBusy(false);
-                if (isFinishing()) return;
-                if (err != null) {
-                    Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                if (mode == EXPORT_RETURN) {
-                    unsaved = false;
-                    Intent back = new Intent();
-                    back.setData(out);
-                    back.putExtra(EXTRA_IMAGE_URI, (Uri) getIntent().getParcelableExtra(EXTRA_IMAGE_URI));
-                    back.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    setResult(RESULT_OK, back);
-                    finish();
-                } else {
-                    Intent send = ShareIntents.build(getContentResolver(),
-                            java.util.Collections.singletonList(out));
-                    startActivity(Intent.createChooser(send, "Share photo"));
-                }
-            });
-        }, "ImgEdtExport").start();
+        consent.onRequestPermissionsResult(requestCode, results);
     }
 
     private void setBusy(boolean b) {
         busy = b;
         progress.setVisibility(b ? View.VISIBLE : View.GONE);
+        busyShield.setBackgroundColor(0x66000000);
         busyShield.setVisibility(b ? View.VISIBLE : View.GONE);
-    }
-
-    // ------------------------------------------------ revert and exit
-
-    private void confirmRevert() {
-        if (session == null || busy) return;
-        if (hasHistory) {
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setMessage("Go back to the original photo? The edited version is replaced by the photo as it was before you edited it.")
-                    .setPositiveButton("Original", (d, w) -> revertToOriginal(false))
-                    .setNegativeButton("Keep edit", null)
-                    .show();
-            return;
-        }
-        if (!unsaved) return;
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setMessage("Undo all edits and go back to the original photo?")
-                .setPositiveButton("Undo all", (d, w) -> {
-                    session.end();
-                    if (renderer != null) renderer.release();
-                    renderer = null;
-                    unsaved = false;
-                    loadImage(); // starts a new renderer once the photo is loaded
-                })
-                .setNegativeButton("Keep", null)
-                .show();
-    }
-
-    /** Back saves, like Done: editing is the point, and the original is kept. */
-    @Override
-    public void onBackPressed() {
-        if (busy) return;
-        if (returnResult) confirmExit();
-        else finishEditing();
-    }
-
-    /** Cancel: leave without saving, after asking if there are edits. */
-    private void confirmExit() {
-        if (!unsaved) {
-            finish();
-            return;
-        }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setMessage("Discard your edits?")
-                .setPositiveButton("Discard", (d, w) -> finish())
-                .setNegativeButton("Keep editing", null)
-                .show();
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        main.removeCallbacksAndMessages(null);
-        if (isFinishing()) {
-            if (renderer != null) renderer.release();
-            renderer = null;
-            EditSession.end();
-            final android.content.Context app = getApplicationContext();
-            new Thread(() -> SessionStore.clear(app), "ImgEdtClear").start();
-        }
     }
 
     private int dp(float v) {
