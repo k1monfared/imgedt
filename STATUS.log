@@ -1,9 +1,9 @@
 - ImgEdt: Project Status
-    - Last Updated: 2026-12-13
+    - Last Updated: 2026-12-14
     - Development Mode: Claude Code
     - Stage: Beta
-    - Version: 0.4.0
-    - Next Milestone: Publish 0.4.0 and submit it to F-Droid
+    - Version: 0.5.0
+    - Next Milestone: Publish 0.5.0 and submit it to F-Droid
 
 - Development Stages
     - [x] Initial Setup
@@ -55,7 +55,7 @@
         - Android SDK (minSdk 21, targetSdk 35)
         - OpenGL ES 2.0 for filter rendering
         - Gradle 8.7, AGP 8.6.1
-        - Runtime dependencies: none
+        - Runtime dependencies: AndroidX ExifInterface and the Kotlin library (Apache-2.0); code from EXIF Remove (GPL-3.0-or-later)
     - Key Files:
         - editor/src/main/java/com/imgedt/editor/EditorActivity.java: Main editor screen
         - editor/src/main/java/com/imgedt/editor/EditSession.java: Photo and drawing layer shared by the screens
@@ -72,7 +72,8 @@
 
 - Current Focus
     - Active Tasks:
-        - [] Test 0.4.0 on physical devices
+        - [] Test 0.5.0 on physical devices
+        - [] Decide what an exported backup holds
         - [] Skin smoothing
         - [] Blur brush
     - Blockers:
@@ -87,6 +88,7 @@
 
         - 2026-12-13: 0.4.0: Browse, Albums and All photos views, edit together, support links, F-Droid metadata and a new web page
         - 2026-12-13: Filter shaders and straightening wheel written anew
+        - 2026-12-14: 0.5.0: captions written into photos, location kept, remove or scramble metadata, keep data on uninstall
 
 - Notes
     - License: GPL v3

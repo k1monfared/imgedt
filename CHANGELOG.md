@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Added
+- Remove all metadata and Scramble all metadata, in the menu of a photo or a selection
+- Captions are written into JPEG and PNG photos, so they stay after uninstalling and other apps can read them
+- Android 10 and later offer to keep the app's data when uninstalling
+
+### Changed
+- Edited photos keep the location they were taken at. A shared edit of one photo still leaves it out
+- The edit history and stored originals are no longer part of Android's cloud backup
+- The app now includes AndroidX ExifInterface and the Kotlin library, both Apache-2.0, and code from EXIF Remove (see THIRD_PARTY.md)
+
 ## [0.4.0] - 2026-12-13
 
 - ImgEdt is now an independent app: the filter shaders and the straightening wheel were written anew, so adjustments may look a little different from earlier builds
@@ -161,5 +173,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tool highlight was off by 2 positions
 - Crop reset did not restore orientation or mirror state
 
-[Unreleased]: https://github.com/k1monfared/imgedt/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/k1monfared/imgedt/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/k1monfared/imgedt/releases/tag/v0.5.0
 [0.4.0]: https://github.com/k1monfared/imgedt/releases/tag/v0.4.0

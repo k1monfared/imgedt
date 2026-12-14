@@ -1,0 +1,4 @@
+* Captions are saved into the photo (JPEG and PNG), so they stay after uninstalling
+* Edited photos keep their location; a shared edit leaves it out
+* Remove or scramble all metadata, on one photo or a selection
+* Keep the app's data when uninstalling (Android 10 and later)

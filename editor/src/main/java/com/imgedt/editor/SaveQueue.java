@@ -24,6 +24,8 @@ import com.imgedt.editor.paint.DrawOp;
 import com.imgedt.editor.paint.OverlayPainter;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import com.imgedt.editor.metadata.Captions;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -137,7 +139,8 @@ public final class SaveQueue {
             try {
                 Uri from = resolve(uri);
                 EditHistory h = PhotoHistory.load(app, from);
-                EditStep step = h != null ? h.current() : PhotoHistory.untouched("");
+                EditStep step = h != null ? h.current()
+                        : PhotoHistory.untouched(PhotoHistory.fileCaption(app, from));
                 made = insertCopy(app, from, step);
                 if (!step.caption.isEmpty()) {
                     PhotoHistory.begin(app, made, false);
@@ -173,21 +176,33 @@ public final class SaveQueue {
         try {
             ContentResolver resolver = app.getContentResolver();
             Bitmap.CompressFormat format = PhotoWriter.formatFor(resolver.getType(uri));
+            boolean captionOnly = step.samePixels(meta.saved);
+            if (captionOnly && (asCopy || meta.copyOnly || format == null
+                    || format == Bitmap.CompressFormat.WEBP)) {
+                // A caption alone is no reason to make a copy: the app keeps it.
+                PhotoHistory.wrote(app, meta, step, meta.written);
+                return;
+            }
             if (asCopy || meta.copyOnly || format == null) {
                 moveIntoCopy(app, uri, step);
                 return;
             }
             boolean untouched = step.samePixels(PhotoHistory.untouched(""));
             File original = PhotoHistory.originalFile(app, uri);
-            if (untouched && !original.isFile()) {
+            if (captionOnly) {
+                // The pixels in the file stay as they are: only its caption changes.
+                PhotoHistory.keepOriginal(app, uri, uri);
+                encoded = captionedBytes(app, uri, uri, step.caption);
+            } else if (!untouched) {
+                PhotoHistory.keepOriginal(app, uri, uri);
+                encoded = encode(app, uri, step, format);
+            } else if (original.isFile()) {
+                encoded = captionedBytes(app, uri, Uri.fromFile(original), step.caption);
+            } else {
                 PhotoHistory.wrote(app, meta, step, meta.written); // nothing to write
                 return;
             }
-            if (!untouched) {
-                PhotoHistory.keepOriginal(app, uri, uri);
-                encoded = encode(app, uri, step, format);
-            }
-            File bytes = untouched ? original : encoded;
+            File bytes = encoded;
             meta.writing = true;
             PhotoHistory.writeMeta(app, meta);
             PhotoWriter.Result res = PhotoWriter.writeOver(app, bytes, uri, !legacyPermissionRefused);
@@ -285,11 +300,25 @@ public final class SaveQueue {
         Uri source = PhotoHistory.sourceFor(app, uri);
         Bitmap result = render(app, uri, step);
         try {
-            return PhotoWriter.encode(app, result, format,
-                    ImageUtils.readKeptExif(app.getContentResolver(), source));
+            File file = PhotoWriter.encode(app, result, format,
+                    ImageUtils.readKeptExif(app.getContentResolver(), ImageUtils.unredacted(app, source)));
+            Captions.apply(file, step.caption);
+            return file;
         } finally {
             result.recycle();
         }
+    }
+
+    /** A temporary copy of {@code from} with this caption in it. */
+    private static File captionedBytes(Context app, Uri target, Uri from, String caption) throws IOException {
+        File file = File.createTempFile("caption_", null, app.getCacheDir());
+        try (InputStream in = app.getContentResolver().openInputStream(ImageUtils.unredacted(app, from));
+             OutputStream out = new FileOutputStream(file)) {
+            if (in == null) throw new IOException("Could not read " + target);
+            PhotoHistory.copy(in, out);
+        }
+        Captions.apply(file, caption);
+        return file;
     }
 
     // ------------------------------------------------------------- copies
@@ -303,7 +332,9 @@ public final class SaveQueue {
         try {
             Uri bytes;
             if (untouched) {
-                bytes = ImageUtils.unredacted(app, from); // byte for byte, whatever the format
+                // Byte for byte, whatever the format, apart from a changed caption.
+                temp = captionedBytes(app, from, from, step.caption);
+                bytes = Uri.fromFile(temp);
             } else {
                 if (format == null) format = Bitmap.CompressFormat.JPEG;
                 temp = encode(app, from, step, format);

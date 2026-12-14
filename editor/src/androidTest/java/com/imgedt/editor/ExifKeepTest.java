@@ -18,7 +18,7 @@ import java.io.InputStream;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 
 /** An edited copy keeps when the photo was taken, and drops where. */
@@ -26,7 +26,7 @@ import static org.junit.Assert.assertNull;
 public class ExifKeepTest {
 
     @Test
-    public void shareFileKeepsDateAndCameraButNotLocation() throws Exception {
+    public void savingKeepsLocationButSharingLeavesItOut() throws Exception {
         Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
         Bitmap bmp = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
         bmp.eraseColor(Color.RED);
@@ -44,9 +44,9 @@ public class ExifKeepTest {
 
         Map<String, String> kept = ImageUtils.readKeptExif(ctx.getContentResolver(), Uri.fromFile(original));
         assertEquals("2025:07:04 18:30:00", kept.get("DateTimeOriginal"));
-        assertFalse(kept.containsKey(ExifInterface.TAG_GPS_LATITUDE));
+        assertTrue(kept.containsKey(ExifInterface.TAG_GPS_LATITUDE));
 
-        Uri shared = ImageUtils.writeShareFile(ctx, bmp, kept);
+        Uri shared = ImageUtils.writeShareFile(ctx, bmp, ImageUtils.withoutLocation(kept));
         ExifInterface out;
         try (InputStream in = ctx.getContentResolver().openInputStream(shared)) {
             out = new ExifInterface(in);

@@ -34,7 +34,7 @@
         - PaintView draws them over the fitted photo with a screen-size cache
         - On Done, OverlayPainter draws every op onto a full-resolution transparent layer
         - The layer travels with the photo through crop and is composited after the filters
-    - Runtime dependencies: none (Android platform only)
+    - Runtime dependencies: AndroidX ExifInterface and the Kotlin library (Apache-2.0), plus code from EXIF Remove (GPL-3.0-or-later)
 
 - Features (v0.2.0)
     - The editor covers adjusting, blurring, curves, cropping and drawing
@@ -92,7 +92,7 @@
         - [x] Saving asks once: Media management on Android 12+, storage access on Android 10 (Android 11 asks per photo)
         - [x] Share the edited photo
         - [x] Captions, save a copy, delete, zoom, swipe down to close
-        - [x] No network permission, no runtime libraries
+        - [x] No network permission
     - Not included yet:
         - [] Skin smoothing and blur brush
 

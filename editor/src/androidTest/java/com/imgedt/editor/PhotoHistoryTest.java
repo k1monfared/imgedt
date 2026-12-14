@@ -88,7 +88,7 @@ public class PhotoHistoryTest {
         back.push(PhotoHistory.untouched("only words"));
         PhotoHistory.store(ctx, uri, back);
         assertNull(PhotoHistory.readLayer(ctx, uri, layer));
-        assertFalse("a caption never needs a write", PhotoHistory.isPending(ctx, uri));
+        assertTrue("the caption goes into the photo too", PhotoHistory.isPending(ctx, uri));
     }
 
     @Test

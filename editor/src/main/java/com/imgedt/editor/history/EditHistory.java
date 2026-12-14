@@ -31,6 +31,17 @@ public final class EditHistory {
         return h;
     }
 
+    /** The same steps with no captions. Steps that only changed one are dropped. */
+    public synchronized EditHistory withoutCaptions() {
+        EditHistory h = new EditHistory();
+        for (int i = 0; i < steps.size(); i++) {
+            EditStep s = steps.get(i).withCaption("");
+            if (h.steps.isEmpty() || !s.equals(h.steps.get(h.steps.size() - 1))) h.steps.add(s);
+            if (i == at) h.at = h.steps.size() - 1;
+        }
+        return h;
+    }
+
     public synchronized EditStep current() {
         return steps.get(at);
     }

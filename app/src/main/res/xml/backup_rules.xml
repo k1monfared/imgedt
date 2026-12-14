@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 and older. The edit history and stored originals stay on the phone:
+  originals are too large to back up, and history without them would apply each
+  edit a second time on a photo that already has it.
+-->
+<full-backup-content>
+    <exclude domain="file" path="history/" />
+</full-backup-content>

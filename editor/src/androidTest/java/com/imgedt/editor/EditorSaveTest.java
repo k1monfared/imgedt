@@ -108,10 +108,14 @@ public class EditorSaveTest {
     }
 
     @Test
-    public void aCaptionIsKeptWithoutTouchingTheFile() throws Exception {
+    public void aCaptionIsKeptAndWrittenWithoutChangingThePicture() throws Exception {
         edit(a -> ((EditText) getField(a, "captionField")).setText("first snow"));
         waitFor(() -> "first snow".equals(PhotoHistory.caption(ctx, item)), "the caption was not kept");
-        assertArrayEquals(original, PhotoHistoryTest.read(item));
+        waitFor(() -> !PhotoHistory.isPending(ctx, item), "the caption was not written");
+        byte[] now = PhotoHistoryTest.read(item);
+        assertEquals("first snow", com.imgedt.editor.metadata.Captions.read(now));
+        android.graphics.Bitmap before = android.graphics.BitmapFactory.decodeByteArray(original, 0, original.length);
+        assertTrue(before.sameAs(android.graphics.BitmapFactory.decodeByteArray(now, 0, now.length)));
         assertFalse(PhotoHistory.has(ctx, item));
     }
 

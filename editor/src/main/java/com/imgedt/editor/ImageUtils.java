@@ -256,14 +256,25 @@ public final class ImageUtils {
     }
 
     /**
-     * EXIF tags copied from the original to an edited copy: when it was taken and with
-     * what camera. Location, orientation and the thumbnail are left out on purpose: the
-     * edited pixels are already upright, and a shared photo shouldn't say where it was taken.
+     * EXIF tags copied from the original to an edited photo: when and where it was
+     * taken and with what camera. Orientation and the thumbnail are left out on
+     * purpose: the edited pixels are already upright.
      */
     static final String[] KEPT_EXIF_TAGS = {
             "DateTimeOriginal", "DateTimeDigitized", "SubSecTimeOriginal",
             "OffsetTimeOriginal", "OffsetTimeDigitized", "Make", "Model",
+            "GPSLatitude", "GPSLatitudeRef", "GPSLongitude", "GPSLongitudeRef",
+            "GPSAltitude", "GPSAltitudeRef", "GPSDateStamp", "GPSTimeStamp", "GPSProcessingMethod",
     };
+
+    /** The same tags without the place, for a photo that is being shared. */
+    public static Map<String, String> withoutLocation(Map<String, String> tags) {
+        Map<String, String> out = new LinkedHashMap<>(tags);
+        for (java.util.Iterator<String> i = out.keySet().iterator(); i.hasNext(); ) {
+            if (i.next().startsWith("GPS")) i.remove();
+        }
+        return out;
+    }
 
     /** Reads {@link #KEPT_EXIF_TAGS} from a photo. Returns an empty map if it has none or can't be read. */
     public static Map<String, String> readKeptExif(ContentResolver resolver, Uri uri) {

@@ -144,6 +144,7 @@ public class EditorActivity extends Activity {
     private List<DrawOp> drawingBefore = new ArrayList<>();
     private SaveConsent consent;
     private Deleter deleter;
+    private WriteAccess writeAccess;
     private final SaveQueue.Listener saves = new SaveQueue.Listener() {
         @Override
         public void onSaved(Uri uri) {
@@ -180,6 +181,7 @@ public class EditorActivity extends Activity {
         copyOnly = getIntent() != null && getIntent().getBooleanExtra(EXTRA_COPY_ONLY, false);
         together = getIntent() != null ? getIntent().getParcelableArrayListExtra(EXTRA_TOGETHER) : null;
         consent = new SaveConsent(this);
+        writeAccess = new WriteAccess(this);
         deleter = new Deleter(this, this::onDeleted);
 
         final ContentResolver resolver = getContentResolver();
@@ -763,7 +765,8 @@ public class EditorActivity extends Activity {
             EditStep step = PhotoHistory.untouched("");
             try {
                 kept = PhotoHistory.load(app, uri);
-                if (kept != null) step = kept.current();
+                step = kept != null ? kept.current()
+                        : PhotoHistory.untouched(PhotoHistory.fileCaption(app, uri));
                 base = SaveQueue.baseFor(app, uri, step);
                 if (base != null) {
                     if (step.drawingBase != null) drawn = PhotoHistory.readLayer(app, uri, step.drawingBase);
@@ -1107,6 +1110,10 @@ public class EditorActivity extends Activity {
                 && !EditSettings.changed(history.current()).isEmpty());
         m.add(0, 7, 3, "Paste edits").setEnabled(history != null && EditClipboard.get(this) != null);
         if (Deleter.canDelete(photoUri) && !copyOnly) m.add(0, 4, 4, "Delete");
+        if (PhotoWriter.isMediaStore(photoUri) && !copyOnly && together == null) {
+            m.add(0, 8, 5, "Remove all metadata");
+            m.add(0, 9, 5, "Scramble all metadata");
+        }
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: share(); break;
@@ -1116,11 +1123,29 @@ public class EditorActivity extends Activity {
                 case 7: pasteEdits(); break;
                 case 4: delete(); break;
                 case 5: copyEdits(); break;
+                case 8: cleanMetadata(false); break;
+                case 9: cleanMetadata(true); break;
                 default: break;
             }
             return true;
         });
         menu.show();
+    }
+
+    /** On the picked photos, or the one on screen. */
+    private void cleanMetadata(boolean scramble) {
+        commit();
+        if (busy || history == null) return;
+        List<Uri> targets = new ArrayList<>();
+        for (String key : Picks.MODEL.keys()) targets.add(Uri.parse(key));
+        if (targets.isEmpty()) targets.add(photoUri);
+        MetadataTool.ask(this, writeAccess, targets, scramble, () -> {
+            setBusy(true);
+            // Nothing from before the cleaning may be stored over it.
+            history = null;
+        }, () -> {
+            if (!isFinishing()) openPhoto(SaveQueue.resolve(photoUri), 0);
+        });
     }
 
     /** Puts the copied edits on this photo, as one step that undo takes back. */
@@ -1229,8 +1254,9 @@ public class EditorActivity extends Activity {
             try {
                 result = r.renderToBitmap(0, true);
                 if (result != null) {
-                    out = ImageUtils.writeShareFile(app, result, ImageUtils.readKeptExif(
-                            app.getContentResolver(), PhotoHistory.sourceFor(app, uri)));
+                    out = ImageUtils.writeShareFile(app, result, ImageUtils.withoutLocation(
+                            ImageUtils.readKeptExif(app.getContentResolver(),
+                                    PhotoHistory.sourceFor(app, uri))));
                 }
             } catch (Exception | OutOfMemoryError e) {
                 out = null;
@@ -1670,6 +1696,7 @@ public class EditorActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         consent.onActivityResult(requestCode, resultCode);
+        writeAccess.onActivityResult(requestCode, resultCode);
         deleter.onActivityResult(requestCode, resultCode);
         if (requestCode != REQUEST_CROP && requestCode != REQUEST_PAINT) return;
         onSubScreen = false;
@@ -1698,6 +1725,7 @@ public class EditorActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         consent.onRequestPermissionsResult(requestCode, results);
+        writeAccess.onRequestPermissionsResult(requestCode, results);
     }
 
     private void setBusy(boolean b) {

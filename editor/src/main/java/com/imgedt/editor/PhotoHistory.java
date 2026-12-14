@@ -8,6 +8,7 @@ import android.net.Uri;
 import com.imgedt.editor.filter.FilterParams;
 import com.imgedt.editor.history.EditHistory;
 import com.imgedt.editor.history.EditStep;
+import com.imgedt.editor.metadata.Captions;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -125,7 +126,7 @@ public final class PhotoHistory {
         m.uri = uri;
         m.written = fingerprint(context, uri);
         if (m.written == null) throw new IOException("Could not read " + uri);
-        m.saved = untouched("");
+        m.saved = untouched(fileCaption(context, uri));
         m.copyOnly = copyOnly;
         writeMeta(context, m);
     }
@@ -141,7 +142,7 @@ public final class PhotoHistory {
         }
         rename(tmp, new File(d, STEPS));
         Meta m = meta(context, uri);
-        mark(new File(d, PENDING), m == null || !history.current().samePixels(m.saved));
+        mark(new File(d, PENDING), m == null || !history.current().equals(m.saved));
         sweep(d, history);
     }
 
@@ -208,7 +209,7 @@ public final class PhotoHistory {
             now = EditHistory.read(in);
         } catch (IOException ignored) {
         }
-        mark(new File(d, PENDING), now != null && !now.current().samePixels(saved));
+        mark(new File(d, PENDING), now != null && !now.current().equals(saved));
     }
 
     /** True when the current step still has to be written into the photo. */
@@ -270,6 +271,23 @@ public final class PhotoHistory {
         try (DataInputStream in = new DataInputStream(new FileInputStream(new File(dir(context, uri), STEPS)))) {
             return EditHistory.read(in).current().caption;
         } catch (IOException e) {
+            return fileCaption(context, uri);
+        }
+    }
+
+    /** How much of a file is read to find its caption, which sits near the start. */
+    private static final int CAPTION_SEARCH = 512 * 1024;
+
+    /** The caption the photo file itself holds, or an empty string. */
+    public static String fileCaption(Context context, Uri uri) {
+        try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+            if (in == null) return "";
+            byte[] head = new byte[CAPTION_SEARCH];
+            int length = 0, n;
+            while (length < head.length && (n = in.read(head, length, head.length - length)) > 0) length += n;
+            String caption = Captions.read(java.util.Arrays.copyOf(head, length));
+            return caption == null ? "" : caption;
+        } catch (IOException | RuntimeException e) {
             return "";
         }
     }
@@ -333,6 +351,40 @@ public final class PhotoHistory {
         }
         if (tmp.length() == 0) throw new IOException("Could not read " + from);
         rename(tmp, original);
+    }
+
+    /** Rewrites one file into another. */
+    interface Rewrite {
+        void apply(File in, File out) throws IOException;
+    }
+
+    /**
+     * After a photo's metadata was removed or replaced: does the same to the kept
+     * original, so going back doesn't bring it back, and drops the captions.
+     *
+     * @param written the fingerprint of the photo as it is now
+     */
+    static synchronized void cleaned(Context context, Uri uri, long[] written, Rewrite rewrite)
+            throws IOException {
+        Meta m = meta(context, uri);
+        if (m == null) return;
+        File d = dir(context, uri);
+        File original = new File(d, ORIGINAL);
+        if (original.isFile()) {
+            File tmp = new File(d, ORIGINAL + ".tmp");
+            rewrite.apply(original, tmp);
+            rename(tmp, original);
+        }
+        EditHistory h = null;
+        try (DataInputStream in = new DataInputStream(new FileInputStream(new File(d, STEPS)))) {
+            h = EditHistory.read(in);
+        } catch (IOException ignored) {
+        }
+        m.saved = m.saved.withCaption("");
+        m.written = written;
+        m.writing = false;
+        writeMeta(context, m);
+        if (h != null) store(context, uri, h.withoutCaptions());
     }
 
     /** Hands a history over to another photo, such as the copy its edits went into. */

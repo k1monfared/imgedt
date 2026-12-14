@@ -79,4 +79,6 @@
         <item quantity="one">Share photo</item>
         <item quantity="other">Share %1$d photos</item>
     </plurals>
+    <string name="remove_metadata">Remove all metadata</string>
+    <string name="scramble_metadata">Scramble all metadata</string>
 </resources>

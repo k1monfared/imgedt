@@ -94,7 +94,7 @@ public final class Paster {
                 try {
                     Uri at = SaveQueue.resolve(target.uri);
                     EditHistory h = PhotoHistory.load(app, at);
-                    if (h == null) h = new EditHistory(PhotoHistory.untouched(""));
+                    if (h == null) h = new EditHistory(PhotoHistory.untouched(PhotoHistory.fileCaption(app, at)));
                     Change made = plan.of(target).apply(h);
                     if (made == null) continue;
                     PhotoHistory.begin(app, at, false);

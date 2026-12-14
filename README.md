@@ -76,17 +76,18 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Tap a photo to edit it; a pencil mark shows the photos you've edited
 - Long press a photo to start picking, then tap circles or slide across several. Share them, save copies or delete them. In the editor, drag the picked thumbnails to reorder them
 - A Settings tab, for turning on Android's "Media management" so saving and deleting do not ask each time
-- Edits save by themselves when you leave a photo. There is no Save button (JPEG quality 95, PNG and WebP keep their type). Edited files keep the date taken and camera but not the location
+- Edits save by themselves when you leave a photo. There is no Save button (JPEG quality 95, PNG and WebP keep their type). Edited files keep the date taken, camera and location. A shared edit of one photo leaves the location out
 - The original and every step are kept in the app, so Undo and Redo work at any later time and Original brings the untouched photo back
 - Save a copy makes a new photo named after the original with -e1, -e2 and so on. Types that can't be rewritten, such as HEIC, photos shared from other apps, and a refused save all go into a copy
-- A caption for each photo, kept in the app and never written into the file. Uninstalling the app loses captions and history
+- A caption for each photo, written into JPEG and PNG files so it stays after uninstalling and other apps can read it. WebP captions stay in the app. Uninstalling loses the undo history and stored originals unless you choose to keep the app's data (Android 10 and later)
+- Remove all metadata, or scramble it with a random place, date and camera, on one photo or a selection
 - Delete photos (Android 11 and later move them to the trash)
 - Swipe left or right for the next photo, swipe down to close, pinch or double tap to zoom, hold to see the original, tap to hide the controls
 - Drag the date handle on the right edge to jump through the gallery by month
 - Receives one or several photos shared from other apps (Share, Edit, Open with)
 - Without photo access, "Choose photos" opens the system photo picker, which needs no permission
 - No network permission, no ads, no tracking
-- No runtime libraries: only the Android platform
+- Few libraries, all FOSS: AndroidX ExifInterface, the Kotlin library and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
 
 ### Not included yet
 
@@ -151,7 +152,7 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 | Target SDK | API 35 |
 | Build | Gradle 8.7, AGP 8.6.1 |
 | Rendering | OpenGL ES 2.0 via EGL |
-| Runtime dependencies | None |
+| Runtime dependencies | AndroidX ExifInterface, Kotlin library |
 | CI/CD | GitHub Actions (build, JVM tests, emulator tests) |
 
 ---
