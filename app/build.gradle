@@ -47,6 +47,11 @@ android {
         includeInBundle = false
     }
 
+    // The shared About and Support sections, synced from the k1pp kit into the repo.
+    sourceSets {
+        main.java.srcDirs += '../k1pp/android/views'
+    }
+
     buildTypes {
         debug {
             signingConfig signingConfigs.debug

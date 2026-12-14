@@ -4,6 +4,7 @@ import com.imgedt.editor.Backup;
 import com.imgedt.editor.MetadataDialog;
 import com.imgedt.editor.MetadataState;
 import com.imgedt.editor.Label;
+import k1pp.K1Settings;
 import android.content.pm.PackageManager;
 import android.Manifest;
 import android.app.Activity;
@@ -601,20 +602,16 @@ public class MainActivity extends Activity {
         row.setOnClickListener(v -> openManageMedia());
         row.setEnabled(ManageMedia.available());
 
+        // The About and Support sections are the shared ones from the k1pp kit, in this app's colors.
+        K1Settings.Colors k1Colors = new K1Settings.Colors(Color.WHITE, 0xFF9A9A9E, Ui.ACCENT, 0x0FFFFFFF);
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.VERTICAL);
+        items.addView(K1Settings.about(this, getString(R.string.app_name), versionName(), "imgedt", k1Colors));
         items.addView(row);
         items.addView(settingsRow(R.string.export_backup, R.string.export_backup_about, v -> chooseExport()));
         items.addView(settingsRow(R.string.import_backup, R.string.import_backup_about, v -> chooseImport()));
         items.addView(settingsRow(R.string.replay_tour, R.string.replay_tour_about, v -> replayTour()));
-        items.addView(SupportSection.create(this));
-
-        TextView about = new Label(this);
-        about.setText(getString(R.string.about_version, getString(R.string.app_name), versionName()));
-        about.setTextColor(0xFF9A9A9E);
-        about.setTextSize(13);
-        about.setPadding(dp(16), dp(14), dp(16), dp(14));
-        items.addView(about);
+        items.addView(K1Settings.support(this, getString(R.string.app_name), k1Colors));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(items);

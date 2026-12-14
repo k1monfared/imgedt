@@ -104,3 +104,6 @@ Convert loglog files to markdown when needed:
 loglog STATUS.log > STATUS.md
 loglog readme.log > README.md
 ```
+## The k1 app family
+
+The `k1pp/` folder is copied from the shared kit at github.com/k1monfared/k1pp. Do not edit it here. Change the kit, commit it, and run `scripts/sync.sh` from the kit on this repo. The About and Support sections of Settings come from `k1pp/android/views` (see `k1pp/spec/settings.log`), and `k1pp/playbook/playbook.log` says how to do releases, signing and the web page.
