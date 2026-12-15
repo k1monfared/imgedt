@@ -35,7 +35,7 @@
 
   .row { display: grid; grid-template-columns: auto 1fr; gap: 56px; align-items: center; padding: 56px 0; }
   .row:nth-of-type(even) { grid-template-columns: 1fr auto; }
-  .row:nth-of-type(even) .shot { order: 2; }
+  .row:nth-of-type(even) > .shot, .row:nth-of-type(even) > .pair { order: 2; }
   ul { padding-left: 20px; margin-top: 12px; }
   li { margin: 6px 0; }
   .pair { display: flex; gap: 14px; }
@@ -51,7 +51,7 @@
 
   @media (max-width: 760px) {
     .hero, .row, .row:nth-of-type(even) { grid-template-columns: 1fr; gap: 28px; }
-    .row:nth-of-type(even) .shot { order: 0; }
+    .row:nth-of-type(even) > .shot, .row:nth-of-type(even) > .pair { order: 0; }
     .shot { width: 250px; margin: 0 auto; }
     .pair .shot { width: calc(50% - 7px); margin: 0; }
     header nav a { margin-left: 12px; }
