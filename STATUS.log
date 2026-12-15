@@ -3,7 +3,7 @@
     - Development Mode: Claude Code
     - Stage: Beta
     - Version: 0.5.0
-    - Next Milestone: Publish 0.5.0 and submit it to F-Droid
+    - Next Milestone: F-Droid accepts ImgEdt
 
 - Development Stages
     - [x] Initial Setup
@@ -93,6 +93,7 @@
         - 2026-12-14: Each crop tool resets by itself, tools in effect are blue, Straighten renamed to Rotate
         - 2026-12-14: About and Support sections from the shared kit; docs, web page and store files brought up to 0.5.0
         - 2026-12-14: Releases are signed on this computer with the k1pp kit, no longer on GitHub
+        - 2026-12-14: 0.5.0 released on GitHub and submitted to F-Droid (fdroiddata merge request 62314)
 
 - Notes
     - License: GPL v3
