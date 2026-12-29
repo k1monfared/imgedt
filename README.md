@@ -4,7 +4,7 @@
 
 [Website](https://k1monfared.github.io/imgedt/) | [Documentation](https://k1monfared.github.io/imgedt/wiki/) | [Download APK](https://github.com/k1monfared/imgedt/releases/latest) | [Changelog](CHANGELOG.md)
 
-**Status**: Beta | **Version**: 0.5.0 | **License**: GPL v3 | **Min Android**: 5.0+
+**Status**: Beta | **Version**: 0.6.0 | **License**: GPL v3 | **Min Android**: 5.0+
 
 ---
 
@@ -19,7 +19,7 @@ The project has two goals:
 
 ---
 
-## Features (v0.5.0)
+## Features (v0.6.0)
 
 ### Tune (GPU-accelerated)
 
