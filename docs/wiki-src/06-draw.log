@@ -1,7 +1,9 @@
 - Draw, text and stickers
     - Draw
         - Tap the brush icon, then choose Draw, Sticker or Text at the bottom.
-        - Draw has a pen, arrow, marker, neon brush and eraser, and shapes: rectangle, ellipse, star and arrow, outlined or filled.
+        - Draw has a pen, arrow, marker, neon brush, blur, censor and eraser, and shapes: rectangle, ellipse, star and arrow, outlined or filled.
+        - Blur softens the photo where you paint, and Censor turns it into large squares, to hide a face or a number plate. Both become part of the photo when you tap the check mark, under your drawings, and Undo in the editor takes them back. The eraser brings the photo back while you are still drawing.
+        - Pinch with two fingers to zoom in for fine work, and pinch out to go back. Two fingers on a text or sticker still resize and turn it.
         - Set the size with the wedge on the left edge, and the color with the dots or the color picker.
         - ![Drawing an arrow](../img/wiki/draw.png)
     - Text

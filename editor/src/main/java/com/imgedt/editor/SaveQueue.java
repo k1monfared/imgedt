@@ -260,6 +260,25 @@ public final class SaveQueue {
                 PhotoHistory.sourceFor(context, uri));
     }
 
+    /** The photo as it was before any edit. */
+    static Bitmap originalFor(Context context, Uri uri) {
+        return ImageUtils.decodeBitmapWithOrientation(context.getContentResolver(),
+                PhotoHistory.sourceFor(context, uri));
+    }
+
+    /** A picture of {@code photo} with these adjustments, no longer than {@code maxSide}. */
+    static Bitmap preview(Bitmap photo, FilterParams params, int maxSide) {
+        FilterRenderer r = FilterRenderer.offscreen(params, 1, 1);
+        r.setSourceBitmap(photo);
+        r.start();
+        try {
+            Bitmap out = r.renderToBitmap(maxSide, false);
+            return out != null ? out : photo;
+        } finally {
+            r.release();
+        }
+    }
+
     /** The drawing layer of {@code width} by {@code height}, or null when nothing is drawn. */
     static Bitmap overlayFor(Bitmap drawingBase, List<DrawOp> ops, int width, int height) {
         if (ops.isEmpty()) return drawingBase;

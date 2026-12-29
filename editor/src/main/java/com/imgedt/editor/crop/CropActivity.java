@@ -35,10 +35,19 @@ public class CropActivity extends Activity {
     private ImageView expandBtn, mirrorBtn, flipBtn, rotateBtn;
     private LinearLayout aspectRow;
     private Bitmap displayBitmap;
+    /** Cropping the untouched photo again, not the one already cropped. */
+    private boolean fromOriginal;
+    private ImageView originalBtn;
+    private static final String PREFS = "crop";
+    /** Kept on: later crops start from the original too, until it is turned off. */
+    private static final String PREF_FROM_ORIGINAL = "from_original";
     private EditSession session;
 
     /** What the dial turns, in the order of the labels above it, then the two other tools. */
     private static final String[] TOOLS = {"Rotate", "Vertical", "Horizontal", "Shear", "Corners", "Auto"};
+    private static final int[] TOOL_ICONS = {R.drawable.ic_tool_rotate, R.drawable.ic_tool_vertical,
+            R.drawable.ic_tool_horizontal, R.drawable.ic_tool_shear, R.drawable.ic_tool_corners,
+            R.drawable.ic_tool_auto};
     private static final float[] DIAL_RANGE = {90, 30, 30, 20};
     private static final int CORNERS = 4;
 
@@ -65,7 +74,9 @@ public class CropActivity extends Activity {
             finish();
             return;
         }
-        displayBitmap = session.preview != null ? session.preview : session.base;
+        fromOriginal = canUseOriginal()
+                && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_FROM_ORIGINAL, false);
+        displayBitmap = shownBitmap();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -105,15 +116,13 @@ public class CropActivity extends Activity {
         toolRow.setGravity(Gravity.CENTER);
         for (int i = 0; i < TOOLS.length; i++) {
             final int index = i;
-            TextView btn = new Label(this);
-            btn.setText(TOOLS[i]);
-            btn.setTextColor(Color.WHITE);
-            btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            btn.setGravity(Gravity.CENTER);
-            btn.setPadding(dp(8), 0, dp(8), 0);
+            ImageView btn = Ui.iconButton(this, TOOL_ICONS[i]);
+            btn.setPadding(dp(6), dp(6), dp(6), dp(6));
+            btn.setContentDescription(TOOLS[i]);
             btn.setOnClickListener(v -> selectTool(index));
-            toolRow.addView(btn, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(44), dp(36));
+            blp.leftMargin = blp.rightMargin = dp(2);
+            toolRow.addView(btn, blp);
         }
         toolScroll.addView(toolRow, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -215,6 +224,13 @@ public class CropActivity extends Activity {
         });
         actionRow.addView(expandBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
 
+        originalBtn = Ui.iconButton(this, R.drawable.ic_crop_original);
+        originalBtn.setContentDescription("Crop the original photo, not the cropped one");
+        originalBtn.setOnClickListener(v -> toggleOriginal());
+        originalBtn.setVisibility(session.original != null ? View.VISIBLE : View.GONE);
+        Ui.tint(originalBtn, fromOriginal);
+        actionRow.addView(originalBtn, new LinearLayout.LayoutParams(dp(56), dp(48)));
+
         resetDialBtn = Ui.iconButton(this, R.drawable.ic_crop_reset);
         resetDialBtn.setOnClickListener(v -> {
             cropView.resetDial(dial);
@@ -242,6 +258,7 @@ public class CropActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+        Ui.installTooltips(root);
         Ui.padForSystemBars(root);
 
         cropView.setBitmap(displayBitmap);
@@ -253,18 +270,18 @@ public class CropActivity extends Activity {
     }
 
     /**
-     * Tools in effect are blue, like the flips; the one the dial turns is underlined.
+     * Tools in effect are blue, like the flips; the one the dial turns is on a lighter patch.
      * The first reset button is for that one, and works only when there is something to undo.
      */
     private void refreshTools() {
         CropState s = cropView.getState();
         for (int i = 0; i <= CORNERS; i++) {
-            TextView tool = (TextView) toolRow.getChildAt(i);
+            ImageView tool = (ImageView) toolRow.getChildAt(i);
             boolean on = s != null && (i == CORNERS ? s.isCornered() : Math.abs(dialValue(i)) >= 0.05f);
-            tool.setTextColor(on ? Ui.ACCENT : Color.WHITE);
+            Ui.tint(tool, on);
             tool.setSelected(on);
-            tool.getPaint().setUnderlineText(i == dial);
-            tool.invalidate();
+            // The one the dial turns sits on a lighter patch.
+            tool.setBackground(i == dial ? Ui.rounded(0x33FFFFFF, dp(8)) : null);
         }
         resetDialBtn.setContentDescription(
                 "Reset " + (dial == 0 ? "rotation" : TOOLS[dial].toLowerCase(java.util.Locale.US)));
@@ -398,6 +415,45 @@ public class CropActivity extends Activity {
         }
     }
 
+    /**
+     * The original can be cropped afresh when the photo was cropped before. Drawings
+     * are placed on the cropped photo, so a photo with drawings keeps its crop.
+     */
+    private boolean canUseOriginal() {
+        return session.original != null && session.overlay == null;
+    }
+
+    private Bitmap shownBitmap() {
+        if (fromOriginal) {
+            return session.originalPreview != null ? session.originalPreview : session.original;
+        }
+        return session.preview != null ? session.preview : session.base;
+    }
+
+    /** Switches between cropping the photo as it is and cropping the original again. */
+    private void toggleOriginal() {
+        if (!fromOriginal && !canUseOriginal()) {
+            Toast.makeText(this, "Photos with drawings keep their crop. Undo the drawings first.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        fromOriginal = !fromOriginal;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_FROM_ORIGINAL, fromOriginal).apply();
+        Ui.tint(originalBtn, fromOriginal);
+        Toast.makeText(this, fromOriginal ? "Cropping the original photo. Later crops start from it too."
+                : "Cropping the photo as it is now", Toast.LENGTH_SHORT).show();
+        displayBitmap = shownBitmap();
+        cropView.setBitmap(displayBitmap);
+        cropView.setAllowBlackAreas(false);
+        Ui.tint(expandBtn, false);
+        areaView.setLockedAspectRatio(0);
+        areaView.calculateInitialRect(photoAspect());
+        cropView.resetToFit(areaView.getCropRect());
+        selectAspectLabel(0);
+        showDial();
+        refreshWheelButtons();
+    }
+
     private float photoAspect() {
         CropState s = cropView.getState();
         if (s == null) return (float) displayBitmap.getWidth() / displayBitmap.getHeight();
@@ -440,14 +496,16 @@ public class CropActivity extends Activity {
     }
 
     private void applyCrop() {
-        if (!cropView.hasChanges()) {
+        // From the original, even no change is one: the old crop goes.
+        if (!cropView.hasChanges() && !fromOriginal) {
             setResult(RESULT_CANCELED);
             finish();
             return;
         }
         try {
-            Bitmap newBase = cropView.cropBitmap(session.base, Color.BLACK, ImageUtils.MAX_SIDE);
-            Bitmap newOverlay = session.overlay != null
+            Bitmap source = fromOriginal ? session.original : session.base;
+            Bitmap newBase = cropView.cropBitmap(source, Color.BLACK, ImageUtils.MAX_SIDE);
+            Bitmap newOverlay = session.overlay != null && !fromOriginal
                     ? cropView.cropBitmap(session.overlay, 0, ImageUtils.MAX_SIDE) : null;
             if (newBase == null) {
                 Toast.makeText(this, "Couldn't crop the photo", Toast.LENGTH_SHORT).show();

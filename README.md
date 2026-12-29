@@ -58,7 +58,7 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 
 ### Draw
 
-- Brushes: pen, arrow, marker, neon and eraser
+- Brushes: pen, arrow, marker, neon, blur, censor and eraser. Pinch to zoom while drawing
 - Shapes: rectangle, ellipse, star and arrow, outlined or filled
 - Text with four styles (plain, outline, frame, soft frame), four fonts and three alignments
 - Emoji stickers
@@ -74,7 +74,9 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Gallery of your photos by date taken, in three views: Browse (folders), Albums side by side, or All photos. Pinch to show 2 to 6 across
 - Select whole albums, then edit, move, delete or share their photos
 - Edit together: adjust several picked photos at once, previewing each, with undo and redo
-- Move picked photos to a folder or a new album. These are real folders under Pictures, so other apps see them too
+- Move picked photos to a folder or a new album, picked from tiles sorted by name. These are real folders under Pictures, so other apps see them too
+- Undo after a move or a delete (the delete on Android 11 and later), rename an album, and a date button for album names
+- In All photos, a colored dot shows which album a photo is in
 - Copy a photo's adjustments, tints, blur and curves, and paste them onto one photo from the editor or onto many from the gallery, with undo and redo. Crop and drawings are not copied
 - Tap a photo to edit it; a pencil mark shows the photos you've edited
 - Long press a photo to start picking, then tap circles or slide across several. Share them, save copies or delete them. In the editor, drag the picked thumbnails to reorder them

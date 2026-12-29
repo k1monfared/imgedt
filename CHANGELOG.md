@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Blur and censor brushes in Draw. Blur softens the photo where you paint, censor turns it into large squares. They become part of the photo, under the drawings, and Undo takes them back
+- Pinch to zoom in and out while drawing
+- The Adjust panel has a reset for the open tab only, and a check mark that closes it and saves the photo
+- Hold any button to see what it does
+- The crop screen can crop the original photo again instead of the cropped one, and keeps doing so for later crops until it is turned off
+- Moving photos shows the albums as tiles with their newest photo, sorted by name, after a dashed "New album" tile
+- A date button for album names puts the photos' date at the cursor: one day, a range of days in one month, or two dates
+- When a new album's name is taken, you see what is in that album, a photo at a time, and choose to add to it or make a new one
+- Rename album, in the menu when the picked photos are exactly one album
+- Undo after moving photos, and after deleting them on Android 11 and later
+- In All photos, a colored dot shows which album a photo is in, one of ten colors per album, and the album's folder icon has the same color
+
+### Changed
+- The crop tools are icons instead of words
+- Turning the photo on the crop screen zooms in only as much as the angle needs, and turning back gives the photo its size back
+- Album names start each word with a capital, which can be changed word by word
+- Back from an album, and from swiping through photos in the editor, leaves the gallery showing that album or the last photo seen
+- After a move, the gallery shows the album the photos went to
+
+### Fixed
+- Pinching the photo out in the editor could stop at 98 or 99%, which kept swiping to the next photo from working
+
 ## [0.5.0] - 2026-12-14
 
 ### Added
