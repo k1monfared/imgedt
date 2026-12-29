@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Auto: a wand with sparkles -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M4,20L14,10" />
+    <path android:fillColor="#FFFFFF" android:pathData="M16,3L17,6L20,7L17,8L16,11L15,8L12,7L15,6Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M20,12L20.6,13.4L22,14L20.6,14.6L20,16L19.4,14.6L18,14L19.4,13.4Z" />
+</vector>

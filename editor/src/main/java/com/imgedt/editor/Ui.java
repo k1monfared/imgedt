@@ -9,6 +9,9 @@ import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.Toast;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ImageView;
@@ -96,5 +99,37 @@ public final class Ui {
 
     public static void addSpacer(LinearLayout row) {
         row.addView(new View(row.getContext()), new LinearLayout.LayoutParams(0, 1, 1));
+    }
+
+    /**
+     * Gives every button on the screen a tool tip from its description, shown on a
+     * long press, now and whenever the screen changes. Grids of photos are left alone,
+     * since a long press there picks photos.
+     */
+    public static void installTooltips(final View root) {
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> addTooltips(root));
+    }
+
+    static void addTooltips(View v) {
+        if (v instanceof AdapterView) return;
+        CharSequence tip = v.getContentDescription();
+        if (tip != null && tip.length() > 0 && v.isClickable()) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                // A long-press listener of the view's own still comes first.
+                if (!tip.equals(v.getTooltipText())) v.setTooltipText(tip);
+            } else if (!v.isLongClickable() || v.getTag(R.id.tooltip_tag) != null) {
+                v.setTag(R.id.tooltip_tag, Boolean.TRUE);
+                v.setOnLongClickListener(view -> {
+                    CharSequence now = view.getContentDescription();
+                    if (now == null || now.length() == 0) return false;
+                    Toast.makeText(view.getContext(), now, Toast.LENGTH_SHORT).show();
+                    return true;
+                });
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) addTooltips(g.getChildAt(i));
+        }
     }
 }

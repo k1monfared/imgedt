@@ -61,8 +61,17 @@ public class PaintView extends View {
     private final Matrix viewToPhoto = new Matrix();
     private float viewScale = 1f;
     private final RectF photoRect = new RectF();
+    /** Two fingers away from any text or sticker zoom and move the photo. */
+    private float zoom = 1f, panX, panY;
+    private boolean zooming;
+    private float zoomStartDist, zoomStart;
+    private final float[] zoomAnchor = new float[2];
+    static final float MAX_ZOOM = 6f;
 
     private Bitmap cache;
+    /** Blur and censor strokes, drawn over the photo and under the drawings. */
+    private Bitmap effectCache;
+    private Paint blurPaint, censorPaint;
     private boolean cacheDirty = true;
 
     private DrawOp current;
@@ -126,6 +135,9 @@ public class PaintView extends View {
         photoHeight = height;
         this.background = background;
         this.existingOverlay = existingOverlay;
+        blurPaint = censorPaint = null;
+        zoom = 1f;
+        panX = panY = 0;
         ops.clear();
         ops.addAll(DrawOp.copyAll(earlierOps));
         redo.clear();
@@ -341,6 +353,8 @@ public class PaintView extends View {
         redo.clear();
         if (cache != null) cache.recycle();
         cache = null;
+        if (effectCache != null) effectCache.recycle();
+        effectCache = null;
     }
 
     // ---------------------------------------------------------------- drawing
@@ -351,6 +365,8 @@ public class PaintView extends View {
         updateMatrix();
         if (cache != null) cache.recycle();
         cache = null;
+        if (effectCache != null) effectCache.recycle();
+        effectCache = null;
         cacheDirty = true;
     }
 
@@ -358,18 +374,73 @@ public class PaintView extends View {
         int vw = getWidth(), vh = getHeight();
         photoToView.reset();
         if (vw <= 0 || vh <= 0 || photoWidth <= 0 || photoHeight <= 0) return;
-        viewScale = Math.min((float) vw / photoWidth, (float) vh / photoHeight);
-        float dx = (vw - photoWidth * viewScale) / 2f;
-        float dy = (vh - photoHeight * viewScale) / 2f;
+        float fit = Math.min((float) vw / photoWidth, (float) vh / photoHeight);
+        viewScale = fit * zoom;
+        float w = photoWidth * viewScale, h = photoHeight * viewScale;
+        // A zoomed photo moves no further than its own edges.
+        float maxX = Math.max(0, (w - vw) / 2f), maxY = Math.max(0, (h - vh) / 2f);
+        panX = Math.max(-maxX, Math.min(maxX, panX));
+        panY = Math.max(-maxY, Math.min(maxY, panY));
+        float dx = (vw - w) / 2f + panX;
+        float dy = (vh - h) / 2f + panY;
         photoToView.setScale(viewScale, viewScale);
         photoToView.postTranslate(dx, dy);
         photoToView.invert(viewToPhoto);
-        photoRect.set(dx, dy, dx + photoWidth * viewScale, dy + photoHeight * viewScale);
+        photoRect.set(dx, dy, dx + w, dy + h);
+    }
+
+    /** How far in the photo is zoomed, 1 when it fits the screen. */
+    public float getZoom() {
+        return zoom;
+    }
+
+    /**
+     * Zooms to {@code z}, keeping the photo point {@code anchor} under the screen point
+     * (x, y): two fingers carry the photo as they pinch.
+     */
+    void zoomTo(float z, float[] anchor, float x, float y) {
+        zoom = Math.max(1f, Math.min(MAX_ZOOM, z));
+        panX = panY = 0;
+        updateMatrix();
+        float[] at = {anchor[0], anchor[1]};
+        photoToView.mapPoints(at);
+        panX = x - at[0];
+        panY = y - at[1];
+        updateMatrix();
+        cacheDirty = true;
+        invalidate();
     }
 
     private void drawLines(Canvas c, float deviceScale) {
         for (DrawOp op : ops) {
             if (!(op instanceof DrawOp.Entity)) OverlayPainter.draw(c, op, deviceScale);
+        }
+    }
+
+    /** The paint for a blur or censor stroke, taken from the picture under the drawing. */
+    private Paint effectPaint(int kind) {
+        if (background == null) return null;
+        if (kind == DrawOp.Stroke.BLUR) {
+            if (blurPaint == null) blurPaint = EffectBrush.paintFor(kind, background, photoWidth, photoHeight);
+            return blurPaint;
+        }
+        if (censorPaint == null) censorPaint = EffectBrush.paintFor(kind, background, photoWidth, photoHeight);
+        return censorPaint;
+    }
+
+    /** Blur and censor strokes in order; an eraser after them brings the photo back. */
+    private void drawEffects(Canvas c) {
+        boolean seen = false;
+        for (DrawOp op : ops) {
+            if (!(op instanceof DrawOp.Stroke)) continue;
+            DrawOp.Stroke st = (DrawOp.Stroke) op;
+            if (EffectBrush.isEffect(st.brush)) {
+                Paint p = effectPaint(st.brush);
+                if (p != null) EffectBrush.draw(c, st, p);
+                seen = true;
+            } else if (st.brush == DrawOp.Stroke.ERASER && seen) {
+                OverlayPainter.draw(c, st, viewScale);
+            }
         }
     }
 
@@ -389,6 +460,17 @@ public class PaintView extends View {
         if (existingOverlay != null) c.drawBitmap(existingOverlay, null, photoRect, bitmapPaint);
         c.concat(photoToView);
         drawLines(c, viewScale);
+        if (EffectBrush.any(ops)) {
+            if (effectCache == null) effectCache = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            effectCache.eraseColor(Color.TRANSPARENT);
+            Canvas e = new Canvas(effectCache);
+            e.clipRect(photoRect);
+            e.concat(photoToView);
+            drawEffects(e);
+        } else if (effectCache != null) {
+            effectCache.recycle();
+            effectCache = null;
+        }
         cacheDirty = false;
     }
 
@@ -407,13 +489,25 @@ public class PaintView extends View {
             c.clipRect(photoRect);
             c.concat(photoToView);
             OverlayPainter.draw(c, current, viewScale);
+            if (effectCache != null) {
+                Canvas e = new Canvas(effectCache);
+                e.clipRect(photoRect);
+                e.concat(photoToView);
+                OverlayPainter.draw(e, current, viewScale);
+            }
         }
+        if (effectCache != null) canvas.drawBitmap(effectCache, 0, 0, null);
         if (cache != null) canvas.drawBitmap(cache, 0, 0, null);
 
         canvas.save();
         canvas.clipRect(photoRect);
         canvas.concat(photoToView);
-        if (current != null && !liveEraser) OverlayPainter.draw(canvas, current, viewScale);
+        if (EffectBrush.isEffect(current)) {
+            Paint p = effectPaint(((DrawOp.Stroke) current).brush);
+            if (p != null) EffectBrush.draw(canvas, (DrawOp.Stroke) current, p);
+        } else if (current != null && !liveEraser) {
+            OverlayPainter.draw(canvas, current, viewScale);
+        }
         drawEntities(canvas);
         canvas.restore();
 
@@ -514,6 +608,7 @@ public class PaintView extends View {
 
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
+                zooming = false;
                 movedSinceDown = false;
                 twoFinger = false;
                 onHandle = false;
@@ -559,13 +654,26 @@ public class PaintView extends View {
                         twoFinger = true;
                         movingEntity = true;
                         startTransform(pointerDistance(event), pointerAngle(event));
+                    } else {
+                        zooming = true;
+                        zoomStartDist = Math.max(1f, pointerDistance(event));
+                        zoomStart = zoom;
+                        float[] mid = toPhoto((event.getX(0) + event.getX(1)) / 2,
+                                (event.getY(0) + event.getY(1)) / 2);
+                        zoomAnchor[0] = mid[0];
+                        zoomAnchor[1] = mid[1];
                     }
                 }
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 boolean far = Math.hypot(event.getX() - downViewX, event.getY() - downViewY)
                         > ViewConfiguration.get(getContext()).getScaledTouchSlop();
-                if (onHandle && selected != null) {
+                if (zooming) {
+                    if (event.getPointerCount() >= 2) {
+                        zoomTo(zoomStart * pointerDistance(event) / zoomStartDist, zoomAnchor,
+                                (event.getX(0) + event.getX(1)) / 2, (event.getY(0) + event.getY(1)) / 2);
+                    }
+                } else if (onHandle && selected != null) {
                     // The finger's distance is in photo pixels, as the text's size is.
                     transform(fromCentre(p[0], p[1]), aroundCentre(p[0], p[1]));
                     modified = true;
@@ -599,8 +707,13 @@ public class PaintView extends View {
                     twoFinger = false;
                     movingEntity = false;
                 }
+                if (zooming && event.getPointerCount() <= 2) endZoom();
                 return true;
             case MotionEvent.ACTION_UP:
+                if (zooming) {
+                    endZoom();
+                    return true;
+                }
                 if (pendingDeselect) {
                     pendingDeselect = false;
                     select(null);
@@ -615,6 +728,7 @@ public class PaintView extends View {
                 finishDrawing();
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                zooming = false;
                 onHandle = false;
                 pendingDeselect = false;
                 movingEntity = false;
@@ -627,13 +741,26 @@ public class PaintView extends View {
         return super.onTouchEvent(event);
     }
 
+    /** Ends a pinch; nearly all the way out goes all the way, as in the editor. */
+    private void endZoom() {
+        zooming = false;
+        if (zoom < 1.1f && zoom != 1f) {
+            zoom = 1f;
+            panX = panY = 0;
+            updateMatrix();
+            cacheDirty = true;
+            invalidate();
+        }
+    }
+
     private void startDrawing(float x, float y) {
         if (tool == TOOL_NONE) return;
         float width = brushSizePx / viewScale;
         if (tool == TOOL_SHAPE) {
             current = new DrawOp.Shape(shapeType, color, width, shapeFilled, x, y);
         } else {
-            DrawOp.Stroke s = new DrawOp.Stroke(brush, color, brush == DrawOp.Stroke.ERASER ? width * 2f : width);
+            boolean wide = brush == DrawOp.Stroke.ERASER || EffectBrush.isEffect(brush);
+            DrawOp.Stroke s = new DrawOp.Stroke(brush, color, wide ? width * 2f : width);
             s.add(x, y);
             current = s;
         }

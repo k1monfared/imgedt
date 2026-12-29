@@ -3,6 +3,8 @@
         - Tap the sliders icon in the bottom bar. Drag a slider by its knob, and scroll the list for more.
         - Enhance, exposure, contrast, saturation, warmth, fade, highlights, shadows, vignette, grain and sharpen.
         - Hold the photo at any time to compare it with the original.
+        - The arrow at the left of the icons resets only the open tab: the sliders and tints, the blur, or the curves. The check mark at the right closes the panel and saves the photo.
+        - Adjustments always work on the original pixels, so they never pile up: open the panel again and the sliders are where you left them.
         - ![The adjust sliders](../img/wiki/adjust.png)
     - Tint
         - The last two rows of the list tint the shadows and the highlights, each with eight colors.

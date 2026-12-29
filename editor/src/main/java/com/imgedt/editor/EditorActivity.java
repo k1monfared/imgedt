@@ -368,6 +368,7 @@ public class EditorActivity extends Activity {
         }
 
         setContentView(root);
+        Ui.installTooltips(root);
         Ui.padForSystemBars(root);
 
         previewView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
@@ -532,9 +533,26 @@ public class EditorActivity extends Activity {
     // ------------------------------------------------------ tune panels
 
     private View buildPanelTabs() {
-        // The tune, blur and curves icons, side by side in the middle.
+        // Reset for this tab at the left, the tune, blur and curves icons in the
+        // middle, and a check mark to accept at the right.
+        FrameLayout bar = new FrameLayout(this);
+        ImageView reset = Ui.iconButton(this, R.drawable.ic_crop_reset);
+        reset.setContentDescription("Reset this tab");
+        reset.setOnClickListener(v -> resetPanel());
+        bar.addView(reset, new FrameLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.START | Gravity.CENTER_VERTICAL));
+        if (together == null) {
+            ImageView accept = Ui.iconButton(this, R.drawable.ic_done);
+            accept.setContentDescription("Accept and save");
+            accept.setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
+            accept.setOnClickListener(v -> acceptAdjust());
+            bar.addView(accept, new FrameLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT,
+                    Gravity.END | Gravity.CENTER_VERTICAL));
+        }
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);
+        bar.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         int[] icons = {R.drawable.ic_tab_tune, R.drawable.ic_mode_blur, R.drawable.ic_mode_curves};
         String[] names = {"Adjust", "Blur", "Curves"};
         for (int i = 0; i < icons.length; i++) {
@@ -545,7 +563,26 @@ public class EditorActivity extends Activity {
             panelTabs[i] = iv;
             row.addView(iv, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        return row;
+        return bar;
+    }
+
+    /** Puts only the open tab back to how it was before any adjustment. */
+    private void resetPanel() {
+        if (busy || params == null) return;
+        if (currentPanel == PANEL_TOOLS) params.resetTools();
+        else if (currentPanel == PANEL_BLUR) params.resetBlur();
+        else if (currentPanel == PANEL_CURVES) params.resetCurves();
+        if (renderer != null) renderer.markToneDirty();
+        rebuildPanels();
+        blurControl.invalidate();
+        render();
+        commit();
+    }
+
+    /** The check mark: keeps the adjustments, closes the panel and writes the photo. */
+    private void acceptAdjust() {
+        showAdjust(false);
+        requestSave();
     }
 
     private void buildPanels() {
@@ -1431,6 +1468,11 @@ public class EditorActivity extends Activity {
                         focusY = d.getFocusY();
                         return true;
                     }
+
+                    @Override
+                    public void onScaleEnd(ScaleGestureDetector d) {
+                        if (Zoom.settle(zoom) == 1f && zoom != 1f) animateZoomOut();
+                    }
                 });
         final GestureDetector taps = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
@@ -1563,6 +1605,13 @@ public class EditorActivity extends Activity {
         photoFrame.setTranslationY(Math.max(-maxY, Math.min(maxY, photoFrame.getTranslationY() + dy)));
     }
 
+    /** Eases a nearly zoomed out photo back to its full view. */
+    private void animateZoomOut() {
+        zoom = 1f;
+        photoFrame.animate().scaleX(1f).scaleY(1f).translationX(0).translationY(0)
+                .setDuration(150).start();
+    }
+
     private void resetZoom() {
         zoom = 1f;
         photoFrame.setScaleX(1f);
@@ -1655,6 +1704,7 @@ public class EditorActivity extends Activity {
     /** Opens another photo in this same editor, sliding it in from the side it came from. */
     private void openPhoto(Uri uri, int step) {
         photoUri = uri;
+        if (step != 0) PhotoNavigator.shown(uri);
         setIntentPhoto(uri);
         history = null;
         own = null;
@@ -1704,15 +1754,33 @@ public class EditorActivity extends Activity {
         resetZoom();
         drawingBefore = DrawOp.copyAll(session.drawOps);
         final FilterRenderer r = renderer;
+        final boolean cropped = request == REQUEST_CROP && session.baseEdited;
+        final FilterParams adjusted = new FilterParams();
+        adjusted.restoreState(params.floatState(), params.intState());
+        final android.content.Context app = getApplicationContext();
+        final Uri uri = photoUri;
         new Thread(() -> {
             Bitmap withOverlay = r.renderToBitmap(SCREEN_PREVIEW_SIDE, true);
             Bitmap withoutOverlay = request == REQUEST_PAINT && session.overlay != null
                     ? r.renderToBitmap(SCREEN_PREVIEW_SIDE, false) : withOverlay;
+            // A cropped photo can also be cropped again from the original.
+            Bitmap original = null, originalPreview = null;
+            if (cropped) {
+                try {
+                    original = SaveQueue.originalFor(app, uri);
+                    if (original != null) originalPreview = SaveQueue.preview(original, adjusted, SCREEN_PREVIEW_SIDE);
+                } catch (OutOfMemoryError | RuntimeException e) {
+                    original = originalPreview = null;
+                }
+            }
+            final Bitmap first = original, firstPreview = originalPreview;
             main.post(() -> {
                 setBusy(false);
                 if (isFinishing()) return;
                 session.preview = withOverlay;
                 session.previewNoOverlay = withoutOverlay;
+                session.original = first;
+                session.originalPreview = firstPreview;
                 Class<?> target = request == REQUEST_CROP ? CropActivity.class : PaintActivity.class;
                 onSubScreen = true;
                 startActivityForResult(new Intent(this, target), request);

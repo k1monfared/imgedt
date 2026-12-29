@@ -49,6 +49,11 @@ public final class EditSession {
     public Bitmap preview;
     /** Preview with adjustments but without the overlay (background for drawing). */
     public Bitmap previewNoOverlay;
+    /**
+     * For the crop screen of a photo already cropped: the untouched photo, and a
+     * screen-sized picture of it with the adjustments, so it can be cropped afresh.
+     */
+    public Bitmap original, originalPreview;
     /** True when there are edits that have not been saved or shared. */
     public boolean dirty;
     /** True once crop or rotate replaced the photo pixels. */
@@ -114,6 +119,8 @@ public final class EditSession {
     public void clearPreviews() {
         preview = null;
         previewNoOverlay = null;
+        original = null;
+        originalPreview = null;
     }
 
     /** CPU composite of base and overlay (no adjustments). Used as a fallback. */

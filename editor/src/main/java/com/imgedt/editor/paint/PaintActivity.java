@@ -28,9 +28,10 @@ import com.imgedt.editor.Ui;
  */
 public class PaintActivity extends Activity implements PaintView.Listener {
 
-    private static final String[] BRUSH_NAMES = {"Pen", "Arrow", "Marker", "Neon", "Eraser"};
+    private static final String[] BRUSH_NAMES = {"Pen", "Arrow", "Marker", "Neon", "Blur", "Censor", "Eraser"};
     private static final int[] BRUSHES = {
-            DrawOp.Stroke.PEN, DrawOp.Stroke.ARROW, DrawOp.Stroke.MARKER, DrawOp.Stroke.NEON, DrawOp.Stroke.ERASER};
+            DrawOp.Stroke.PEN, DrawOp.Stroke.ARROW, DrawOp.Stroke.MARKER, DrawOp.Stroke.NEON,
+            DrawOp.Stroke.BLUR, DrawOp.Stroke.CENSOR, DrawOp.Stroke.ERASER};
     private static final String[] SHAPE_NAMES = {"Rectangle", "Ellipse", "Star", "Arrow"};
     private static final String[] TEXT_STYLES = {"Plain", "Outline", "Frame", "Soft frame"};
     private static final String[] FONTS = {"Sans", "Serif", "Mono", "Narrow"};
@@ -38,7 +39,8 @@ public class PaintActivity extends Activity implements PaintView.Listener {
 
     private static final int[] BRUSH_ICONS = {
             R.drawable.ic_brush_pen, R.drawable.ic_brush_arrow, R.drawable.ic_brush_marker,
-            R.drawable.ic_brush_neon, R.drawable.ic_paint_eraser};
+            R.drawable.ic_brush_neon, R.drawable.ic_brush_blur, R.drawable.ic_brush_censor,
+            R.drawable.ic_paint_eraser};
     /** Brush width range, in dp, that the size slider covers. */
     static final float MIN_SIZE_DP = 1f;
     static final float MAX_SIZE_DP = 60f;
@@ -161,6 +163,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
         setContentView(root);
+        Ui.installTooltips(root);
         Ui.padForSystemBars(root);
 
         // The user picks what to do first.
@@ -288,12 +291,17 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         int color = paintView.getBrushColor();
         for (int i = 0; i < toolButtons.length; i++) {
             boolean on = i == selectedTool;
-            boolean eraser = i < BRUSH_NAMES.length && BRUSHES[i] == DrawOp.Stroke.ERASER;
+            boolean eraser = i < BRUSH_NAMES.length && colorless(BRUSHES[i]);
             int tint = on && !eraser ? visibleTint(color) : Color.WHITE;
             toolButtons[i].setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN);
             toolButtons[i].setBackground(on ? Ui.circle(0x30FFFFFF, 0, 0) : null);
             toolButtons[i].setAlpha(on ? 1f : 0.75f);
         }
+    }
+
+    /** The eraser, blur and censor brushes take no color: picking one goes back to the pen. */
+    static boolean colorless(int brush) {
+        return brush == DrawOp.Stroke.ERASER || EffectBrush.isEffect(brush);
     }
 
     /** Black and very dark colors would vanish on the dark panel, so they show as gray. */
@@ -309,7 +317,7 @@ public class PaintActivity extends Activity implements PaintView.Listener {
         paintView.setBrush(BRUSHES[index]);
         highlightTool(index);
         optionRow.removeAllViews();
-        boolean eraser = BRUSHES[index] == DrawOp.Stroke.ERASER;
+        boolean eraser = colorless(BRUSHES[index]);
         colorRow.setAlpha(eraser ? 0.3f : 1f);
         colorCircle.setAlpha(eraser ? 0.3f : 1f);
     }
@@ -366,13 +374,13 @@ public class PaintActivity extends Activity implements PaintView.Listener {
     }
 
     private int previewColor() {
-        return paintView.getBrush() == DrawOp.Stroke.ERASER && selectedTool < BRUSH_NAMES.length
+        return colorless(paintView.getBrush()) && selectedTool < BRUSH_NAMES.length
                 ? 0x80FFFFFF : paintView.getBrushColor();
     }
 
     private void setColor(int color) {
         paintView.setBrushColor(color);
-        if (paintView.getBrush() == DrawOp.Stroke.ERASER && paintView.getSelected() == null
+        if (colorless(paintView.getBrush()) && paintView.getSelected() == null
                 && selectedTool < BRUSH_NAMES.length) {
             selectBrush(0);
         }
@@ -552,7 +560,13 @@ public class PaintActivity extends Activity implements PaintView.Listener {
             paintView.select(null);
             Bitmap layer = paintView.getResult();
             if (paintView.droppedFlatDrawings()) session.dropDrawingBase();
-            session.setDrawing(layer, paintView.getOps());
+            java.util.List<DrawOp> ops = paintView.getOps();
+            if (EffectBrush.any(ops)) {
+                // Blur and censor become part of the photo, under the drawings.
+                session.setBase(EffectBrush.apply(session.base, ops));
+                ops = EffectBrush.withoutEffects(ops);
+            }
+            session.setDrawing(layer, ops);
             session.dirty = true;
             setResult(RESULT_OK);
             finish();

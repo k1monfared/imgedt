@@ -8,8 +8,11 @@
     - Moving around
         - Pinch to show between 2 and 6 photos across.
         - Drag the date handle on the right edge to jump through the months. It appears when there is enough to scroll.
-        - Tap a photo to edit it. Back returns from an open folder or album.
+        - Tap a photo to edit it. Back returns from an open folder or album, with that album still in view.
+        - After swiping through photos in the editor, Back shows the last one you saw in the gallery.
+        - Pinch out the photo in the editor and it settles at full view, so you can swipe again.
     - Marks on thumbnails
         - A small icon at the bottom of a thumbnail shows a photo you have edited.
+        - In All photos, a colored dot at the bottom right shows that a photo is in an album. Each album has one of ten colors, by the order of their names, and its folder icon in Albums has the same color. Camera photos have none.
         - A broom at the top left means its metadata was erased, and crossed arrows mean it was scrambled. See [Metadata](metadata.html).
         - ![Gallery with marks on edited, erased and scrambled photos](../img/wiki/marks.png)

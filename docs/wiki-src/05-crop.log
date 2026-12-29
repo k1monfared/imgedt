@@ -6,14 +6,15 @@
         - ![The crop screen with the thirds grid](../img/wiki/crop.png)
     - Rotate, turn and flip
         - Drag the dial to turn the photo, up to 90 degrees each way. Finer ninths appear while you turn it.
+        - The photo zooms in only as much as the angle needs to fill the frame, so it stays as large as it can. Turning back gives it its size back.
         - The buttons on the left flip the photo, and the one on the right turns it by 90 degrees.
         - ![Turning the photo, with the ninths grid](../img/wiki/rotate.png)
     - Fix perspective
-        - The labels above the dial choose what it turns: Rotate, Vertical, Horizontal or Shear.
+        - The icons above the dial choose what it turns: Rotate, Vertical, Horizontal or Shear, then Corners and Auto. Hold an icon to see its name.
         - Vertical is for a building that seems to lean back, and horizontal for a wall seen from one side. Shear slides the bottom sideways against the top.
         - The photo zooms in as needed, so no empty corners show. Turning the dial back undoes that zoom.
     - What is in effect
-        - A tool that is changing the photo has its name in blue. The one the dial turns is underlined.
+        - A tool that is changing the photo has its icon in blue. The one the dial turns sits on a lighter patch.
         - To take away only the four corners, tap Corners and then the arrows button.
     - Corners
         - For a page, a sign or a painting seen at an angle, tap Corners and drag the four dots onto its corners. A magnifier shows what is under your finger.
@@ -25,6 +26,7 @@
         - ![A street after Auto, with the buildings upright](../img/wiki/auto.png)
     - The bottom row
         - The square-corners button allows empty areas when turning, instead of zooming in to fill the frame.
-        - The arrows button puts back the underlined tool and leaves the others. The arrows with four squares inside put back everything on this screen.
+        - On a photo that was cropped before, the frame-in-a-frame button crops the original photo again instead of the cropped one. It stays on for later crops until you turn it off. A photo with drawings keeps its crop.
+        - The arrows button puts back the tool the dial turns and leaves the others. The arrows with four squares inside put back everything on this screen.
         - The check mark applies the crop, and the cross leaves without it.
         - Crops are made from the full photo, up to 4096 pixels on the long side.
