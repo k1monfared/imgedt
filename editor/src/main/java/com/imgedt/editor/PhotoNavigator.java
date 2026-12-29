@@ -15,8 +15,22 @@ import java.util.List;
 public final class PhotoNavigator {
 
     private static List<Uri> photos = Collections.emptyList();
+    /** The photo the editor last moved to by a swipe, for the gallery to show. */
+    private static Uri lastShown;
 
     private PhotoNavigator() {
+    }
+
+    /** Notes the photo a swipe in the editor moved to. */
+    public static synchronized void shown(Uri uri) {
+        lastShown = uri;
+    }
+
+    /** The photo the editor last swiped to, once, or null when there was no swipe. */
+    public static synchronized Uri takeLastShown() {
+        Uri u = lastShown;
+        lastShown = null;
+        return u;
     }
 
     /** The photos in the order the gallery shows them, newest first. */

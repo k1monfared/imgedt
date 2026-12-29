@@ -25,4 +25,12 @@ public class ZoomTest {
     public void zoomingAtTheMiddleMovesNothing() {
         assertEquals(0f, Zoom.shift(500, 500, 0, 1f, 2.5f), 0.001f);
     }
+
+    @Test
+    public void nearlyOutSnapsToTheFullView() {
+        assertEquals(1f, Zoom.settle(1.02f), 0f);
+        assertEquals(1f, Zoom.settle(1.09f), 0f);
+        assertEquals(1f, Zoom.settle(1f), 0f);
+        assertEquals(1.5f, Zoom.settle(1.5f), 0f);
+    }
 }

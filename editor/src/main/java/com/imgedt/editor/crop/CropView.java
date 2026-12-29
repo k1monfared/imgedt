@@ -130,9 +130,24 @@ public class CropView extends View {
      */
     public void setFreeRotation(float angle) {
         if (state == null) return;
-        float delta = angle - state.rotation;
-        state.rotate(delta, 0, 0);
+        if (!placedByHand && areaView != null && !state.isCornered() && !allowBlackAreas) {
+            // Start from the photo just filling the frame each time, so the zoom is only
+            // what this angle needs: turning back gives the photo its size back.
+            state.resetTransform(areaView.getCropRect());
+            state.rotate(angle, 0, 0);
+        } else {
+            // Placed by hand: from where it was when the turn began, so turning back
+            // still undoes the zoom the turn added.
+            if (!state.matrix.equals(afterTurn)) beginTilt();
+            state.matrix.set(beforeTilt);
+            state.scale = beforeScale;
+            state.x = beforeX;
+            state.y = beforeY;
+            state.rotation = beforeRotation;
+            state.rotate(angle - beforeRotation, 0, 0);
+        }
         fitContentInBounds();
+        afterTurn.set(state.matrix);
         invalidate();
     }
 
@@ -141,7 +156,9 @@ public class CropView extends View {
     static final int VERTICAL = 1, HORIZONTAL = 2, SHEAR = 3;
 
     private final Matrix beforeTilt = new Matrix();
-    private float beforeScale, beforeX, beforeY;
+    /** The transform after the last turn, to tell whether anything moved the photo since. */
+    private final Matrix afterTurn = new Matrix();
+    private float beforeScale, beforeX, beforeY, beforeRotation;
 
     /** Remembers the zoom, so turning a perspective dial back undoes the zooming too. */
     void beginTilt() {
@@ -150,6 +167,7 @@ public class CropView extends View {
         beforeScale = state.scale;
         beforeX = state.x;
         beforeY = state.y;
+        beforeRotation = state.rotation;
     }
 
     void setTilt(int which, float degrees) {

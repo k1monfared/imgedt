@@ -64,6 +64,15 @@ public final class PhotoCell extends FrameLayout {
         metaLp.topMargin = Ui.dp(context, 5);
         addView(metadataMark, metaLp);
 
+        // Bottom right: the color of the album the photo is in, in All photos.
+        albumDot = new View(context);
+        albumDot.setVisibility(GONE);
+        int dot = Ui.dp(context, 12);
+        LayoutParams dotLp = new LayoutParams(dot, dot, Gravity.BOTTOM | Gravity.END);
+        dotLp.rightMargin = Ui.dp(context, 6);
+        dotLp.bottomMargin = Ui.dp(context, 6);
+        addView(albumDot, dotLp);
+
         int size = Ui.dp(context, 24);
         int pad = Ui.dp(context, 6);
         check = new Label(context);
@@ -84,6 +93,14 @@ public final class PhotoCell extends FrameLayout {
     /** Hit area of the selection circle, for its own click listener. */
     public View checkArea() {
         return (View) check.getParent();
+    }
+
+    private final View albumDot;
+
+    /** A small dot in the color of the photo's album; 0 for none. */
+    public void setAlbumColor(int color) {
+        albumDot.setVisibility(color != 0 ? VISIBLE : GONE);
+        if (color != 0) albumDot.setBackground(Ui.circle(color, 0xCC000000, Ui.dp(getContext(), 1.5f)));
     }
 
     /** Shows the pencil mark for a photo that was edited and saved in the app. */

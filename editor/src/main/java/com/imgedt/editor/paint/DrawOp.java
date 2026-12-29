@@ -30,6 +30,10 @@ public abstract class DrawOp {
         public static final int MARKER = 2;
         public static final int NEON = 3;
         public static final int ERASER = 4;
+        /** Blurs the photo where it passes. Made part of the photo when Draw closes. */
+        public static final int BLUR = 5;
+        /** Turns the photo into large squares where it passes, to hide what is there. */
+        public static final int CENSOR = 6;
 
         public final int brush;
         public final float width;

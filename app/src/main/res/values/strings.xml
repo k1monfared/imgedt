@@ -27,6 +27,31 @@
     <string name="new_album">New album</string>
     <string name="album_name">Album name</string>
     <string name="bad_album_name">That name can\'t be used</string>
+    <string name="insert_date">Insert date: %1$s</string>
+    <string name="album_exists_title">That album already exists</string>
+    <plurals name="album_exists">
+        <item quantity="one">There is already an album called %1$s, with %2$d photo.</item>
+        <item quantity="other">There is already an album called %1$s, with %2$d photos.</item>
+    </plurals>
+    <string name="album_swipe_hint">Swipe the photo sideways to see what else is in it.</string>
+    <string name="album_photo_of">Photo %1$d of %2$d in the album</string>
+    <string name="album_add_to">Add to %1$s</string>
+    <string name="album_make_new">New album %1$s</string>
+    <string name="rename_album">Rename album</string>
+    <string name="rename">Rename</string>
+    <plurals name="deleted">
+        <item quantity="one">Deleted %1$d photo</item>
+        <item quantity="other">Deleted %1$d photos</item>
+    </plurals>
+    <plurals name="moved_back">
+        <item quantity="one">Put %1$d photo back</item>
+        <item quantity="other">Put %1$d photos back</item>
+    </plurals>
+    <plurals name="restored">
+        <item quantity="one">Restored %1$d photo</item>
+        <item quantity="other">Restored %1$d photos</item>
+    </plurals>
+    <string name="renamed">Renamed to %1$s</string>
     <string name="edit_together">Edit together</string>
     <string name="paste_edits">Paste edits</string>
     <plurals name="moved">

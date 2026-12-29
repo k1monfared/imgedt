@@ -124,4 +124,24 @@ public class CropViewTest {
         cropView.setAllowBlackAreas(true);
         assertTrue(cropView.getAllowBlackAreas());
     }
+
+    @Test
+    public void turningBackGivesThePhotoItsSizeBack() {
+        cropView.setBitmap(testBitmap);
+        cropView.resetToFit(areaView.getCropRect());
+        CropState state = cropView.getState();
+        float fitted = state.scale;
+        cropView.beginTilt();
+        cropView.setFreeRotation(25);
+        assertTrue(state.scale > fitted * 1.05f);
+        cropView.setFreeRotation(10);
+        float at10 = state.scale;
+        cropView.setFreeRotation(0);
+        assertEquals(fitted, state.scale, 0.001f);
+        assertEquals(0f, state.rotation, 0.001f);
+        // The zoom at each angle is only what that angle needs, whichever way it is reached.
+        cropView.setFreeRotation(10);
+        assertEquals(at10, state.scale, 0.001f);
+        assertEquals(10f, state.rotation, 0.001f);
+    }
 }

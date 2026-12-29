@@ -123,6 +123,13 @@ public class FilterParams {
 
     /** Resets the sliders, tint, curves and blur. */
     public void reset() {
+        resetTools();
+        resetCurves();
+        resetBlur();
+    }
+
+    /** Resets the Adjust list only: every slider and both tints. */
+    public void resetTools() {
         enhanceValue = 0;
         exposureValue = 0;
         contrastValue = 0;
@@ -138,11 +145,14 @@ public class FilterParams {
         shadowsTintIntensity = 50;
         highlightsTintColor = 0;
         highlightsTintIntensity = 50;
+    }
+
+    /** Resets the four curves only. */
+    public void resetCurves() {
         curveLuminance.reset();
         curveRed.reset();
         curveGreen.reset();
         curveBlue.reset();
-        resetBlur();
     }
 
     public void resetBlur() {
