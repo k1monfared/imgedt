@@ -21,6 +21,7 @@ public final class FolderCell extends FrameLayout {
     public final ImageView image;
     private final TextView name;
     private final ImageView check;
+    private final ImageView mark;
 
     public FolderCell(Context context) {
         super(context);
@@ -34,7 +35,7 @@ public final class FolderCell extends FrameLayout {
         band.setGravity(Gravity.CENTER_VERTICAL);
         band.setBackgroundColor(0xCC000000);
         band.setPadding(Ui.dp(context, 6), 0, Ui.dp(context, 6), 0);
-        ImageView mark = new ImageView(context);
+        mark = new ImageView(context);
         mark.setImageResource(R.drawable.ic_folder);
         mark.setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
         band.addView(mark, new LinearLayout.LayoutParams(Ui.dp(context, 16), Ui.dp(context, 16)));
@@ -74,6 +75,11 @@ public final class FolderCell extends FrameLayout {
         check.setImageResource(all ? com.imgedt.editor.R.drawable.ic_done : 0);
         check.setBackground(Ui.circle(all ? Ui.ACCENT : 0x33000000, Color.WHITE, Ui.dp(getContext(), 2)));
         checkArea().setContentDescription(all ? "Album selected" : "Select this album");
+    }
+
+    /** The album's color on its folder mark, matching the dots in All photos; 0 for the usual blue. */
+    public void setColor(int color) {
+        mark.setColorFilter(color != 0 ? color : Ui.ACCENT, PorterDuff.Mode.SRC_IN);
     }
 
     public void show(String folder, int count) {

@@ -76,6 +76,8 @@ public final class OverlayPainter {
 
     private static void drawStroke(Canvas canvas, DrawOp.Stroke s, float deviceScale) {
         if (s.pointCount() == 0) return;
+        // Blur and censor change the photo, not the drawing layer: see EffectBrush.
+        if (EffectBrush.isEffect(s.brush)) return;
         Path path = strokePath(s);
         switch (s.brush) {
             case DrawOp.Stroke.MARKER: {

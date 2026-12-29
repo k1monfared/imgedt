@@ -37,6 +37,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.imgedt.app.gallery.AlbumColors;
 import com.imgedt.app.gallery.DragSelect;
 import com.imgedt.app.gallery.Folder;
 import com.imgedt.app.gallery.GridZoom;
@@ -149,6 +150,14 @@ public class MainActivity extends Activity {
     /** What the last paste did, with Undo or Redo. */
     private View pasteBar;
     private TextView pasteText, pasteStep;
+    /** What the last move or delete did, with Undo. */
+    private View undoBar;
+    private TextView undoText, undoButton;
+    private final Runnable hideUndo = () -> { if (undoBar != null) undoBar.setVisibility(View.GONE); };
+    /** The colors of the albums, for the dots in All photos. */
+    private AlbumColors albumColors = new AlbumColors(Collections.<PhotoItem>emptyList());
+    /** A folder to bring into view once the gallery has reloaded, after a move. */
+    private String scrollToDir;
     private View tabBar;
     private TextView photosTab, settingsTab;
     private View settingsPage;
@@ -188,10 +197,21 @@ public class MainActivity extends Activity {
             mediaChanged = true;
             reload();
             onSelectionChanged();
+            if (!gone.isEmpty() && Deleter.canRestore()) {
+                final List<Uri> back = new ArrayList<>(gone);
+                showUndo(getResources().getQuantityString(R.plurals.deleted, back.size(), back.size()),
+                        () -> deleter.restore(back, restored -> {
+                            Toast.makeText(getApplicationContext(), getResources().getQuantityString(
+                                    R.plurals.restored, restored.size(), restored.size()), Toast.LENGTH_SHORT).show();
+                            refreshAfterSave();
+                        }));
+            }
         });
         columns = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(PREF_COLUMNS, 0);
         sizeThumbnails();
-        setContentView(buildLayout());
+        View root = buildLayout();
+        setContentView(root);
+        Ui.installTooltips(root);
         showTab(onSettings);
 
         observer = new ContentObserver(main) {
@@ -234,7 +254,22 @@ public class MainActivity extends Activity {
             }
         }
         if (adapter != null) onSelectionChanged();
+        showLastViewed();
         offerTour();
+    }
+
+    /** After swiping through photos in the editor, the last one shown is in view here. */
+    private void showLastViewed() {
+        Uri last = PhotoNavigator.takeLastShown();
+        if (last == null || adapter == null) return;
+        String key = last.toString();
+        for (int i = 0; i < shown.size(); i++) {
+            Object item = shown.get(i);
+            if (item instanceof PhotoItem && MediaQuery.uriFor(((PhotoItem) item).id).toString().equals(key)) {
+                scrollIntoView(i);
+                return;
+            }
+        }
     }
 
     /** The gallery's part of the tour, once there are photos to show it on. */
@@ -451,6 +486,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         column.addView(buildPasteBar(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        column.addView(buildUndoBar(), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // The picking bar takes the tabs' place, so the grid keeps its size.
@@ -826,6 +863,7 @@ public class MainActivity extends Activity {
                 photos = found;
                 tree = grouped;
                 edited = editedKeys;
+                albumColors = new AlbumColors(found);
                 byKey.clear();
                 for (PhotoItem p : found) byKey.put(MediaQuery.uriFor(p.id).toString(), p);
                 // Photos from the system picker aren't in this list: leave them picked.
@@ -836,6 +874,7 @@ public class MainActivity extends Activity {
                 for (String key : gone) selection.toggle(key);
                 showItems();
                 onSelectionChanged();
+                bringPendingIntoView();
                 if (mediaChanged) reload();
             });
         }, "ImgEdtGallery").start();
@@ -920,11 +959,19 @@ public class MainActivity extends Activity {
     }
 
     private void goUp() {
+        String left = folderKey;
         int slash = view == VIEW_ALBUMS ? -1 : folderKey.lastIndexOf('/'); // albums don't nest
         folderKey = slash < 0 ? "" : folderKey.substring(0, slash);
         showItems();
         Integer at = scrolled.poll();
         grid.setSelection(at != null ? at : 0);
+        // The album just left stays in view, even when the grid changed while it was open.
+        for (int i = 0; i < shown.size(); i++) {
+            if (shown.get(i) instanceof Folder && ((Folder) shown.get(i)).key.equals(left)) {
+                scrollIntoView(i);
+                break;
+            }
+        }
     }
 
     /** Fills the grid for the view and folder now chosen. */
@@ -1219,9 +1266,12 @@ public class MainActivity extends Activity {
         m.add(0, 1, 1, R.string.paste_edits).setEnabled(EditClipboard.get(this) != null);
         m.add(0, 2, 2, R.string.copy);
         m.add(0, 3, 3, R.string.metadata);
+        final String album = pickedAlbumDir();
+        if (album != null) m.add(0, 4, 4, R.string.rename_album);
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) pasteEdits();
             else if (item.getItemId() == 2) copySelected();
+            else if (item.getItemId() == 4) renameAlbum(album);
             else showMetadata();
             return true;
         });
@@ -1242,34 +1292,21 @@ public class MainActivity extends Activity {
         return out;
     }
 
-    private void chooseFolder() {
-        Map<String, String> folders = Folder.destinations(photos);
-        List<String> names = new ArrayList<>(folders.keySet());
-        names.add(getString(R.string.new_album));
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(R.string.move_to)
-                .setItems(names.toArray(new String[0]), (d, i) -> {
-                    if (i == names.size() - 1) nameNewAlbum();
-                    else moveTo(folders.get(names.get(i)), names.get(i));
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+    private AlbumPicker albumPicker() {
+        return new AlbumPicker(this, thumbs, photos, albumColors);
     }
 
-    private void nameNewAlbum() {
-        EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint(R.string.album_name);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(R.string.new_album)
-                .setView(input)
-                .setPositiveButton(R.string.move, (d, w) -> {
-                    String name = Mover.albumName(input.getText().toString());
-                    if (name == null) Toast.makeText(this, R.string.bad_album_name, Toast.LENGTH_SHORT).show();
-                    else moveTo("Pictures/" + name + "/", name);
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+    private List<PhotoItem> pickedItems() {
+        List<PhotoItem> out = new ArrayList<>();
+        for (Uri u : pickedInGallery()) {
+            PhotoItem p = byKey.get(u.toString());
+            if (p != null) out.add(p);
+        }
+        return out;
+    }
+
+    private void chooseFolder() {
+        albumPicker().chooseFor(pickedItems(), this::moveTo);
     }
 
     private void moveTo(String dir, String name) {
@@ -1278,13 +1315,101 @@ public class MainActivity extends Activity {
             // Anything not yet written goes into the photos before they move.
             for (Uri u : picked) SaveQueue.save(this, u);
             stopSelecting();
-            Mover.move(this, picked, dir, (moved, failed) -> {
-                Toast.makeText(getApplicationContext(), failed > 0
-                        ? getResources().getQuantityString(R.plurals.move_failed, failed, failed)
-                        : getResources().getQuantityString(R.plurals.moved, moved, moved, name),
-                        Toast.LENGTH_SHORT).show();
+            Mover.moveTracked(this, picked, dir, (from, failed) -> {
+                int moved = from.size();
+                if (failed > 0) {
+                    Toast.makeText(getApplicationContext(), getResources().getQuantityString(
+                            R.plurals.move_failed, failed, failed), Toast.LENGTH_SHORT).show();
+                }
+                if (moved > 0) {
+                    showUndo(getResources().getQuantityString(R.plurals.moved, moved, moved, name),
+                            () -> putBack(from));
+                }
+                scrollToDir = dir;
                 refreshAfterSave();
             });
+        });
+    }
+
+    /** The Undo of a move: every photo goes back to where it was. */
+    private void putBack(Map<Uri, Mover.Place> from) {
+        writeAccess.request(new ArrayList<>(from.keySet()), () -> Mover.putBack(this, from, (back, failed) -> {
+            Toast.makeText(getApplicationContext(), failed > 0
+                    ? getResources().getQuantityString(R.plurals.move_failed, failed, failed)
+                    : getResources().getQuantityString(R.plurals.moved_back, back.size(), back.size()),
+                    Toast.LENGTH_SHORT).show();
+            refreshAfterSave();
+        }));
+    }
+
+    /**
+     * The folder whose photos are exactly the picked ones, so the pick is that album,
+     * or null. The camera can't be renamed.
+     */
+    private String pickedAlbumDir() {
+        List<PhotoItem> picked = pickedItems();
+        if (picked.isEmpty() || picked.size() != selection.size()) return null;
+        String dir = picked.get(0).dir;
+        for (PhotoItem p : picked) {
+            if (!p.dir.equals(dir)) return null;
+        }
+        if (AlbumColors.isCamera(dir) || !(dir.startsWith("Pictures/") || dir.startsWith("DCIM/"))) return null;
+        int inIt = 0;
+        for (PhotoItem p : photos) {
+            if (p.dir.equals(dir)) inIt++;
+        }
+        return inIt == picked.size() ? dir : null;
+    }
+
+    /** Renames the picked album, which moves its photos into a folder of the new name. */
+    private void renameAlbum(String dir) {
+        String trimmed = dir.substring(0, dir.length() - 1);
+        int slash = trimmed.lastIndexOf('/');
+        final String parent = trimmed.substring(0, slash + 1);
+        final String old = trimmed.substring(slash + 1);
+        final AlbumPicker picker = albumPicker();
+        picker.askName(getString(R.string.rename_album), old, pickedItems(), getString(R.string.rename), name -> {
+            if (name.equals(old)) return;
+            String target = parent + name + "/";
+            AlbumPicker.Album there = name.equalsIgnoreCase(old) ? null : picker.existing(name, target);
+            if (there == null) {
+                moveTo(target, name);
+                return;
+            }
+            List<String> taken = new ArrayList<>();
+            for (AlbumPicker.Album a : picker.albums()) taken.add(a.name);
+            String free = com.imgedt.app.gallery.AlbumNames.nextFree(name, taken);
+            picker.whenTaken(there, free, () -> moveTo(there.dir, there.name),
+                    () -> moveTo(parent + free + "/", free));
+        });
+    }
+
+    /** After a move, shows the album the photos went to, if the view has its tile. */
+    private void bringPendingIntoView() {
+        String dir = scrollToDir;
+        if (dir == null || view == VIEW_ALL) {
+            scrollToDir = null;
+            return;
+        }
+        scrollToDir = null;
+        for (int i = 0; i < shown.size(); i++) {
+            Object item = shown.get(i);
+            if (!(item instanceof Folder)) continue;
+            for (PhotoItem p : ((Folder) item).all()) {
+                if (p.dir.equals(dir)) {
+                    scrollIntoView(i);
+                    return;
+                }
+            }
+        }
+    }
+
+    /** Scrolls so the grid's item {@code index} can be seen, if it can't now. */
+    private void scrollIntoView(final int index) {
+        grid.post(() -> {
+            if (index < 0 || index >= adapter.getCount()) return;
+            int first = grid.getFirstVisiblePosition(), last = grid.getLastVisiblePosition();
+            if (index < first || index > last || grid.getChildCount() == 0) grid.setSelection(index);
         });
     }
 
@@ -1371,6 +1496,39 @@ public class MainActivity extends Activity {
         bar.setVisibility(View.GONE);
         pasteBar = bar;
         return bar;
+    }
+
+    private View buildUndoBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(0xFF1E2A30);
+        bar.setPadding(dp(14), dp(2), dp(4), dp(2));
+        undoText = new Label(this);
+        undoText.setTextColor(0xFFDDDDDD);
+        undoText.setTextSize(14);
+        bar.addView(undoText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        undoButton = Ui.textButton(this, getString(R.string.undo));
+        undoButton.setTextColor(Ui.ACCENT);
+        bar.addView(undoButton);
+        TextView close = Ui.textButton(this, getString(R.string.done));
+        close.setOnClickListener(v -> bar.setVisibility(View.GONE));
+        bar.addView(close);
+        bar.setVisibility(View.GONE);
+        undoBar = bar;
+        return bar;
+    }
+
+    /** Says what was just done, with an Undo, for a while. */
+    private void showUndo(String text, Runnable undo) {
+        undoText.setText(text);
+        undoButton.setOnClickListener(v -> {
+            undoBar.setVisibility(View.GONE);
+            main.removeCallbacks(hideUndo);
+            undo.run();
+        });
+        undoBar.setVisibility(View.VISIBLE);
+        main.removeCallbacks(hideUndo);
+        main.postDelayed(hideUndo, 12000);
     }
 
     private void copySelected() {
@@ -1501,6 +1659,7 @@ public class MainActivity extends Activity {
                 PhotoItem cover = folder.cover();
                 thumbs.load(MediaQuery.uriFor(cover.id), cover.id, cover.modified, cell.image);
                 cell.show(folder.name, folder.count());
+                cell.setColor(view == VIEW_ALBUMS ? albumColors.colorOf(cover.dir) : 0);
                 cell.setTag(folder);
                 cell.setPicked(showCircles(), showCircles() && selection.containsAll(keysIn(folder)));
                 cell.checkArea().setOnClickListener(v -> toggleFolder(folder));
@@ -1515,6 +1674,7 @@ public class MainActivity extends Activity {
             cell.setSelectable(showCircles());
             cell.setNumber(selection.numberOf(uri.toString()));
             cell.setEdited(edited.contains(PhotoHistory.keyFor(uri)));
+            cell.setAlbumColor(view == VIEW_ALL ? albumColors.colorOf(p.dir) : 0);
             cell.setMetadataState(MetadataState.of(MainActivity.this, uri, p.size));
             cell.checkArea().setOnClickListener(v -> toggle(p));
             cell.checkArea().setOnTouchListener((v, e) -> slidePick(p, v, e));

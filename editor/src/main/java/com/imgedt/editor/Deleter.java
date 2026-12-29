@@ -20,6 +20,7 @@ import java.util.List;
 public final class Deleter {
 
     public static final int REQUEST_DELETE = 105;
+    public static final int REQUEST_RESTORE = 107;
     private static final int REQUEST_MANAGE_MEDIA = 106;
 
     public interface Done {
@@ -30,6 +31,8 @@ public final class Deleter {
     private final Activity activity;
     private final Done done;
     private List<Uri> pending;
+    private List<Uri> restoring;
+    private Done restored;
     /** Waiting while the person looks at Android's "Media management" page. */
     private List<Uri> waiting;
 
@@ -126,6 +129,29 @@ public final class Deleter {
         }
     }
 
+    /** True when deleted photos go to the trash, so a delete can be taken back. */
+    public static boolean canRestore() {
+        return Build.VERSION.SDK_INT >= 30;
+    }
+
+    /**
+     * Takes photos back out of the trash: the Undo after a delete. Android 11 and later.
+     *
+     * @param then told which photos came back
+     */
+    public void restore(List<Uri> uris, Done then) {
+        if (!canRestore() || uris.isEmpty()) return;
+        restoring = new ArrayList<>(uris);
+        restored = then;
+        try {
+            PendingIntent ask = MediaStore.createTrashRequest(activity.getContentResolver(), restoring, false);
+            activity.startIntentSenderForResult(ask.getIntentSender(), REQUEST_RESTORE, null, 0, 0, 0);
+        } catch (IntentSender.SendIntentException | RuntimeException e) {
+            restoring = null;
+            Toast.makeText(activity, "Couldn't bring the photos back", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void finished(List<Uri> gone) {
         if (!gone.isEmpty()) done.deleted(gone);
     }
@@ -136,6 +162,14 @@ public final class Deleter {
             List<Uri> photos = waiting;
             waiting = null;
             if (photos != null) delete(photos);
+            return;
+        }
+        if (requestCode == REQUEST_RESTORE) {
+            List<Uri> back = restoring;
+            Done then = restored;
+            restoring = null;
+            restored = null;
+            if (back != null && then != null && resultCode == Activity.RESULT_OK) then.deleted(back);
             return;
         }
         if (requestCode != REQUEST_DELETE) return;

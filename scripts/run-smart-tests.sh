@@ -90,6 +90,10 @@ add_all_tests() {
     add_app_jvm_test "${APP_PKG}.gallery.AlbumTest"
     add_jvm_test "${PKG}.PhotoNavigatorTest"
     add_app_jvm_test "${APP_PKG}.gallery.DateScrollerTest"
+    add_app_jvm_test "${APP_PKG}.gallery.AlbumNamesTest"
+    add_app_jvm_test "${APP_PKG}.gallery.AlbumColorsTest"
+    add_jvm_test "${PKG}.ZoomTest"
+    add_instrumented_test "${PKG}.paint.EffectBrushTest"
     add_instrumented_test "${PKG}.crop.CropAreaViewTest"
     add_instrumented_test "${PKG}.crop.CropViewTest"
     add_instrumented_test "${PKG}.paint.PaintViewTest"
@@ -245,6 +249,19 @@ map_source_to_tests() {
             ;;
         DateScroller.java|DateScrollerTest.java)
             add_app_jvm_test "${APP_PKG}.gallery.DateScrollerTest"
+            ;;
+        AlbumNames.java|AlbumNamesTest.java|AlbumPicker.java)
+            add_app_jvm_test "${APP_PKG}.gallery.AlbumNamesTest"
+            ;;
+        AlbumColors.java|AlbumColorsTest.java|FolderCell.java)
+            add_app_jvm_test "${APP_PKG}.gallery.AlbumColorsTest"
+            ;;
+        Zoom.java|ZoomTest.java)
+            add_jvm_test "${PKG}.ZoomTest"
+            ;;
+        EffectBrush.java|EffectBrushTest.java)
+            add_instrumented_test "${PKG}.paint.EffectBrushTest"
+            add_instrumented_test "${PKG}.paint.PaintViewTest"
             ;;
 
         # Files with no tests yet
