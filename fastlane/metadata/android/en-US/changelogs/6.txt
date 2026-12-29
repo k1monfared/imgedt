@@ -1,0 +1,9 @@
+* Blur and censor brushes, and zoom while drawing
+* Adjust: reset one tab, or accept and save
+* Hold a button to see its name
+* Crop tools as icons; turning keeps the photo as large as fits
+* Crop the original again after a crop
+* Move to: album tiles by name, a date button, and help when a name is taken
+* Rename albums; undo a move or a delete
+* Album colors on photos in All photos
+* Pinching out settles at full view, so swiping works
