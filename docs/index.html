@@ -31,6 +31,9 @@
   .hero p { margin: 20px 0 28px; font-size: 1.15rem; }
   .get { display: inline-block; background: var(--blue); color: #000; font-weight: 700; text-decoration: none; padding: 14px 26px; border-radius: 10px; }
   .get:hover { filter: brightness(1.1); }
+  .get.second { background: var(--panel); color: var(--text); }
+  .get.second:hover { filter: none; outline: 1px solid var(--blue); }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
   .hero small { display: block; margin-top: 12px; font-size: 0.9rem; }
 
   .row { display: grid; grid-template-columns: auto 1fr; gap: 56px; align-items: center; padding: 56px 0; }
@@ -77,7 +80,10 @@
   <div>
     <h1>Edit your photos.<br>Keep your originals.</h1>
     <p>ImgEdt is a free photo editor and gallery for Android. Changes save as you go, and you can undo any of them later. No ads, no tracking, no network permission.</p>
-    <a class="get" href="https://github.com/k1monfared/imgedt/releases/latest">Download the latest release</a>
+    <div class="cta">
+      <a class="get" href="https://f-droid.org/packages/com.imgedt.app/">Get it on F-Droid</a>
+      <a class="get second" href="https://github.com/k1monfared/imgedt/releases/latest">Download the APK</a>
+    </div>
     <small class="quiet">Android 5.0 or later. Open source under GPL v3.</small>
   </div>
   <img class="shot" src="img/adjust.png" width="540" height="1200" alt="The editor with a photo of sunflowers and sliders for enhance, exposure and contrast">
@@ -134,7 +140,7 @@
 
 <section class="block" id="install">
   <h2>Install</h2>
-  <p>Download the APK from <a href="https://github.com/k1monfared/imgedt/releases/latest">the latest release</a> and open it on your phone. To get updates automatically, point <a href="https://github.com/ImranR98/Obtainium">Obtainium</a> at the repository.</p>
+  <p>Install ImgEdt from <a href="https://f-droid.org/packages/com.imgedt.app/">F-Droid</a>, which also keeps it up to date. Or download the APK from <a href="https://github.com/k1monfared/imgedt/releases/latest">the latest release</a> and open it on your phone. To get updates automatically for the APK, point <a href="https://github.com/ImranR98/Obtainium">Obtainium</a> at the repository.</p>
   <p class="quiet" style="margin-top: 12px">If you installed a test build before 0.4.0, Android will ask you to remove it first. Removing it deletes the undo history and stored originals, so save copies of anything you may want to return to.</p>
   <p style="margin-top: 20px">To build it yourself:</p>
   <pre>git clone https://github.com/k1monfared/imgedt.git
@@ -155,6 +161,8 @@ cd imgedt
 
 <footer class="quiet">
   <a href="wiki/index.html">Documentation</a> ·
+  <a href="https://github.com/k1monfared/imgedt/releases">Releases</a> ·
+  <a href="https://f-droid.org/packages/com.imgedt.app/">F-Droid</a> ·
   <a href="https://github.com/k1monfared/imgedt/blob/master/CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/k1monfared/imgedt/blob/master/LICENSE">License</a> ·
   <a href="https://github.com/k1monfared/imgedt">Source code</a>
