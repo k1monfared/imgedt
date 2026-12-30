@@ -14,8 +14,6 @@ Stage and commit all changes on the current feature branch.
 Short summary line (imperative mood)
 
 Optional longer description if the change is non-trivial.
-
-Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>
 ```
 
 6. Commit the changes.
@@ -26,3 +24,4 @@ Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>
 - Never commit on master.
 - Never stage local.properties, .env, or credential files.
 - Always use a HEREDOC for the commit message to preserve formatting.
+- Never add a co-author line, "Generated with" footer or any other AI tool attribution.
