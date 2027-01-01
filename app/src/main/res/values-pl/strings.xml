@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ImgEdt</string>
+    <string name="all_photos">Wszystkie zdjęcia</string>
+    <string name="partial_access">Przyznano dostęp tylko do części zdjęć.</string>
+    <string name="change">Zmień</string>
+    <string name="no_photos">Brak zdjęć</string>
+    <string name="access_message">Zezwól na dostęp do swoich zdjęć, aby je tutaj zobaczyć, lub wybierz pojedyncze zdjęcia bez przyznawania pełnego dostępu.</string>
+    <string name="allow_access">Zezwól na dostęp</string>
+    <string name="open_settings">Otwórz ustawienia</string>
+    <string name="settings_failed">Nie udało się otworzyć ustawień</string>
+    <string name="choose_photos">Wybierz zdjęcia</string>
+    <string name="clear">Wyczyść</string>
+    <string name="cancel">Anuluj</string>
+    <string name="edited_photo">Edytowane zdjęcie</string>
+    <string name="share">Udostępnij</string>
+    <string name="copy">Zapisz kopię</string>
+    <string name="copy_description">Zapisz kopię każdego wybranego zdjęcia</string>
+    <string name="delete">Usuń</string>
+    <string name="folders">Przeglądaj</string>
+    <string name="albums">Albumy</string>
+    <string name="camera">Aparat</string>
+    <string name="back">Wstecz</string>
+    <string name="more">Więcej</string>
+    <string name="move">Przenieś</string>
+    <string name="move_to">Przenieś do</string>
+    <string name="new_album">Nowy album</string>
+    <string name="album_name">Nazwa albumu</string>
+    <string name="bad_album_name">Nie można użyć tej nazwy</string>
+    <string name="insert_date">Wstaw datę: %1$s</string>
+    <string name="album_exists_title">Taki album już istnieje</string>
+    <plurals name="album_exists">
+        <item quantity="one">Album o nazwie %1$s już istnieje i zawiera %2$d zdjęcie.</item>
+        <item quantity="few">Album o nazwie %1$s już istnieje i zawiera %2$d zdjęcia.</item>
+        <item quantity="many">Album o nazwie %1$s już istnieje i zawiera %2$d zdjęć.</item>
+        <item quantity="other">Album o nazwie %1$s już istnieje i zawiera %2$d zdjęcia.</item>
+    </plurals>
+    <string name="album_swipe_hint">Przesuń zdjęcie w bok, aby zobaczyć kolejne elementy w albumie.</string>
+    <string name="album_photo_of">Zdjęcie %1$d z %2$d w albumie</string>
+    <string name="album_add_to">Dodaj do: %1$s</string>
+    <string name="album_make_new">Nowy album: %1$s</string>
+    <string name="rename_album">Zmień nazwę albumu</string>
+    <string name="rename">Zmień nazwę</string>
+    <plurals name="deleted">
+        <item quantity="one">Usunięto %1$d zdjęcie</item>
+        <item quantity="few">Usunięto %1$d zdjęcia</item>
+        <item quantity="many">Usunięto %1$d zdjęć</item>
+        <item quantity="other">Usunięto %1$d zdjęcia</item>
+    </plurals>
+    <plurals name="moved_back">
+        <item quantity="one">Przywrócono %1$d zdjęcie</item>
+        <item quantity="few">Przywrócono %1$d zdjęcia</item>
+        <item quantity="many">Przywrócono %1$d zdjęć</item>
+        <item quantity="other">Przywrócono %1$d zdjęcia</item>
+    </plurals>
+        <plurals name="restored">
+        <item quantity="one">Przywrócono %1$d zdjęcie</item>
+        <item quantity="few">Przywrócono %1$d zdjęcia</item>
+        <item quantity="many">Przywrócono %1$d zdjęć</item>
+        <item quantity="other">Przywrócono %1$d zdjęcia</item>
+    </plurals>
+    <string name="renamed">Zmieniono nazwę na: %1$s</string>
+    <string name="edit_together">Edytuj razem</string>
+    <string name="paste_edits">Wklej zmiany</string>
+    <plurals name="moved">
+        <item quantity="one">Przeniesiono %1$d zdjęcie do: %2$s</item>
+        <item quantity="few">Przeniesiono %1$d zdjęcia do: %2$s</item>
+        <item quantity="many">Przeniesiono %1$d zdjęć do: %2$s</item>
+        <item quantity="other">Przeniesiono %1$d zdjęcia do: %2$s</item>
+    </plurals>
+    <plurals name="move_failed">
+        <item quantity="one">Nie udało się przenieść %1$d zdjęcia</item>
+        <item quantity="few">Nie udało się przenieść %1$d zdjęć</item>
+        <item quantity="many">Nie udało się przenieść %1$d zdjęć</item>
+        <item quantity="other">Nie udało się przenieść %1$d zdjęcia</item>
+    </plurals>
+    <plurals name="pasted">
+        <item quantity="one">Zastosowano zmiany na %1$d zdjęciu</item>
+        <item quantity="few">Zastosowano zmiany na %1$d zdjęciach</item>
+        <item quantity="many">Zastosowano zmiany na %1$d zdjęciach</item>
+        <item quantity="other">Zastosowano zmiany na %1$d zdjęcia</item>
+    </plurals>
+    <string name="undo">Cofnij</string>
+    <string name="redo">Ponów</string>
+    <string name="done">Gotowe</string>
+    <plurals name="paste_undone">
+        <item quantity="one">Cofnięto zmiany na %1$d zdjęciu</item>
+        <item quantity="few">Cofnięto zmiany na %1$d zdjęciach</item>
+        <item quantity="many">Cofnięto zmiany na %1$d zdjęciach</item>
+        <item quantity="other">Cofnięto zmiany na %1$d zdjęcia</item>
+    </plurals>
+    <plurals name="paste_failed">
+        <item quantity="one">Nie udało się wkleić na %1$d zdjęcie</item>
+        <item quantity="few">Nie udało się wkleić na %1$d zdjęcia</item>
+        <item quantity="many">Nie udało się wkleić na %1$d zdjęć</item>
+        <item quantity="other">Nie udało się wkleić na %1$d zdjęcia</item>
+    </plurals>
+    <string name="photos">Zdjęcia</string>
+    <string name="settings">Ustawienia</string>
+    <string name="manage_media">Zapisuj i usuwaj bez pytania</string>
+    <string name="manage_media_on">Włączone. Stuknij, aby zmienić w ustawieniach Androida.</string>
+    <string name="manage_media_off">Wyłączone. Stuknij, aby włączyć „Zarządzanie multimediami” dla ImgEdt.</string>
+    <string name="manage_media_unavailable">Wymaga Androida 12 lub nowszego.</string>
+    <string name="no_browser">Nie znaleziono aplikacji do otwarcia linku</string>
+    <string name="selection_limit">Możesz wybrać maksymalnie %1$d zdjęć</string>
+    <string name="no_share_app">Nie znaleziono aplikacji do udostępniania</string>
+    <string name="no_picker_app">Nie znaleziono aplikacji do wyboru zdjęć</string>
+    <string name="open_failed">Nie udało się otworzyć tych zdjęć</string>
+    <string name="save_failed">Nie udało się zapisać niektórych zdjęć</string>
+    <plurals name="copies_saved">
+        <item quantity="one">Zapisano %1$d kopię</item>
+        <item quantity="few">Zapisano %1$d kopie</item>
+        <item quantity="many">Zapisano %1$d kopii</item>
+        <item quantity="other">Zapisano %1$d kopii</item>
+    </plurals>
+    <plurals name="selected_count">
+        <item quantity="one">Wybrano: %1$d</item>
+        <item quantity="few">Wybrano: %1$d</item>
+        <item quantity="many">Wybrano: %1$d</item>
+        <item quantity="other">Wybrano: %1$d</item>
+    </plurals>
+    <plurals name="share_title">
+        <item quantity="one">Udostępnij zdjęcie</item>
+        <item quantity="few">Udostępnij %1$d zdjęcia</item>
+        <item quantity="many">Udostępnij %1$d zdjęć</item>
+        <item quantity="other">Udostępnij %1$d zdjęcia</item>
+    </plurals>
+    <string name="metadata">Metadane</string>
+    <string name="export_backup">Eksportuj kopię zapasową</string>
+    <string name="export_backup_about">Historia edycji i podpisy jako jeden plik do zachowania</string>
+    <string name="include_originals">Dołącz oryginalne zdjęcia (znacznie większy rozmiar)</string>
+    <string name="export">Eksportuj</string>
+    <string name="exporting">Tworzenie kopii zapasowej</string>
+    <plurals name="exported">
+        <item quantity="one">Utworzono kopię zapasową %d zdjęcia</item>
+        <item quantity="few">Utworzono kopię zapasową %d zdjęć</item>
+        <item quantity="many">Utworzono kopię zapasową %d zdjęć</item>
+        <item quantity="other">Utworzono kopię zapasową %d zdjęcia</item>
+    </plurals>
+    <string name="export_failed">Nie udało się zapisać kopii zapasowej</string>
+    <string name="import_backup">Importuj kopię zapasową</string>
+    <string name="import_backup_about">Przywraca historię i podpisy. Żadne zdjęcie nie jest zmieniane</string>
+    <string name="importing">Odczytywanie kopii zapasowej</string>
+    <string name="imported">Przywrócono historię: %1$d. Tylko podpis: %2$d. Już istnieje: %3$d. Nie znaleziono zdjęcia: %4$d</string>
+    <string name="import_failed">Nie udało się odczytać kopii zapasowej</string>
+    <string name="no_file_app">Nie znaleziono aplikacji do wyboru pliku</string>
+    <string name="replay_tour">Powtórz samouczek</string>
+    <string name="replay_tour_about">Pokazuje przewodnik po galerii teraz, a po edytorze przy następnym otwarciu zdjęcia</string>
+    <string name="tour_views_title">Trzy sposoby przeglądania</string>
+    <string name="tour_views_body">Przeglądaj pozwala przeglądać foldery, Albumy pokazuje albumy obok siebie, a Wszystkie zdjęcia wyświetla wszystko według daty.</string>
+    <string name="tour_pick_title">Otwieranie i wybieranie zdjęć</string>
+    <string name="tour_pick_body">Stuknij zdjęcie, aby je edytować. Przytrzymaj jedno, aby rozpocząć wybieranie, a następnie przesuń palcem, aby zaznaczyć kolejne. Wybrane zdjęcia można razem edytować, przenosić, usuwać lub udostępniać.</string>
+    <string name="tour_size_title">Rozmiar miniatur</string>
+    <string name="tour_size_body">Rozsuń lub zsuń palce, aby powiększyć lub pomniejszyć miniatury.</string>
+    <string name="tour_settings_title">Ustawienia</string>
+    <string name="tour_settings_body">Utwórz kopię zapasową historii edycji i podpisów, przywróć ją lub powtórz ten samouczek.</string>
+</resources>
