@@ -72,7 +72,9 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 ### Text from a photo
 
 - Read the whole photo, or only the text inside a box that you draw, move, size and turn to follow a slanted line
-- Every part found, in any font or size, is outlined on the photo; the text is copied at once and shown, so a part of it can be selected
+- Several numbered boxes, each read as its own part; pinch to zoom in on small text
+- Every part found, in any font or size, is outlined on the photo; the text is copied at once and listed, each part with its own copy button, or all of them one per line
+- Texts are kept with the photo, to read again, change, copy or delete, from the text screen or Texts in the editor's menu
 - Runs on the phone with Tesseract 5 and its small English model (tessdata_fast). Nothing is sent anywhere
 
 ### App

@@ -420,6 +420,7 @@ public final class PhotoHistory {
 
     /** Hands a history over to another photo, such as the copy its edits went into. */
     static synchronized void move(Context context, Uri from, Uri to) throws IOException {
+        com.imgedt.editor.ocr.OcrStore.move(context, from, to);
         File source = dir(context, from);
         Meta m = meta(context, from);
         forget(context, to);

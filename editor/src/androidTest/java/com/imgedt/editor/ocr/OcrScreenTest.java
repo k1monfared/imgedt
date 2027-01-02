@@ -104,7 +104,7 @@ public class OcrScreenTest {
             assertTrue(String.valueOf(clip.get()), String.valueOf(clip.get()).toUpperCase(Locale.US).contains("FRESH BREAD"));
 
             scenario.onActivity(a -> {
-                byDescription(a, "Clear the box").performClick();
+                byDescription(a, "Remove this box").performClick();
                 byDescription(a, "Read the whole photo").performClick();
             });
             String all = waitForText(scenario).toUpperCase(Locale.US).replaceAll("\\s+", " ");
@@ -113,6 +113,60 @@ public class OcrScreenTest {
             assertTrue(all, all.contains("FARMERS MARKET"));
             assertTrue(all, all.contains("EVERY SATURDAY MORNING"));
             assertTrue(all, all.contains("604 555 0199"));
+        }
+    }
+
+    @Test
+    public void twoBoxesGiveTwoPartsThatAreKeptWithThePhoto() throws Exception {
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.net.Uri uri = android.net.Uri.parse("content://media/external/images/media/987654321");
+        OcrStore.forget(ctx, uri);
+        Bitmap photo = poster();
+        EditSession.start(photo.copy(Bitmap.Config.ARGB_8888, false)).preview = photo;
+        android.content.Intent intent = new android.content.Intent(ctx, OcrActivity.class)
+                .putExtra(OcrActivity.EXTRA_PHOTO, uri);
+
+        try (ActivityScenario<OcrActivity> scenario = ActivityScenario.launch(intent)) {
+            SystemClock.sleep(800);
+            scenario.onActivity(a -> {
+                OcrView v = find(a, OcrView.class);
+                v.setBox(TextBox.spanning(90, 150, 1420, 290));       // the title
+                v.startAnother();
+                v.setBox(new TextBox(750, 1300, 1060, 230, TURN));   // the slanted sticker
+            });
+            SystemClock.sleep(500);
+            shot("5-two-boxes");
+            scenario.onActivity(a -> byDescription(a, "Read the text in the 2 boxes").performClick());
+            waitForText(scenario);
+            SystemClock.sleep(2500);
+            shot("6-two-parts");
+
+            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            AtomicReference<String> clip = new AtomicReference<>();
+            scenario.onActivity(a -> clip.set(String.valueOf(cm.getPrimaryClip().getItemAt(0).getText())));
+            String[] lines = clip.get().toUpperCase(Locale.US).split("\n");
+            assertTrue(clip.get(), lines.length == 2);
+            assertTrue(clip.get(), lines[0].contains("FARMERS MARKET"));
+            assertTrue(clip.get(), lines[1].contains("FRESH BREAD DAILY"));
+
+            java.util.List<OcrStore.Reading> kept = OcrStore.load(ctx, uri);
+            assertTrue("kept " + kept.size(), kept.size() == 2);
+            assertNotNull(kept.get(1).box);
+
+            scenario.onActivity(a -> byDescription(a, "Texts kept with this photo").performClick());
+            SystemClock.sleep(800);
+            shot("7-kept-texts");
+        }
+
+        // A new visit finds them, and deleting one keeps the other.
+        try (ActivityScenario<OcrActivity> scenario = ActivityScenario.launch(
+                intent.putExtra(OcrActivity.EXTRA_SHOW_TEXTS, true))) {
+            SystemClock.sleep(800);
+            scenario.onActivity(a -> byDescription(a, "Delete this text").performClick());
+            SystemClock.sleep(300);
+            assertTrue(OcrStore.load(ctx, uri).size() == 1);
+        } finally {
+            OcrStore.forget(ctx, uri);
         }
     }
 

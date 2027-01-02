@@ -47,4 +47,16 @@ public final class OcrText {
         while (end > 0 && Character.isWhitespace(s.charAt(end - 1))) end--;
         return s.substring(0, end);
     }
+
+    /** Parts joined one after another with a new line between them, as Copy all gives them. */
+    public static String lines(List<String> parts) {
+        StringBuilder out = new StringBuilder();
+        for (String p : parts) {
+            String t = tidy(p);
+            if (t.isEmpty()) continue;
+            if (out.length() > 0) out.append('\n');
+            out.append(t);
+        }
+        return out.toString();
+    }
 }

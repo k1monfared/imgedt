@@ -1,15 +1,21 @@
 - Text from a photo
     - Read the text
         - Tap the T in the corners, beside crop and draw, in the editor. It reads the photo as you see it, with your adjustments, crop and drawings.
-        - Tap the page icon at the bottom to read the whole photo. Each part it finds, such as a heading, a paragraph or a label in another font, is outlined in blue, and the text of all of them is copied, with a blank line between parts.
+        - Tap the page icon at the bottom right to read the whole photo. Each part it finds, such as a heading, a paragraph or a label in another font, is outlined in blue, and the text of all of them is copied, with a blank line between parts.
         - ![The whole photo read: each part outlined, the text below](../img/wiki/text-whole.png)
-        - To read only some of it, drag over the text to draw a box, then tap the icon with the slanted box. Drag inside the box to move it and drag a corner to size it.
-    - Slanted text
-        - Drag the round knob above the box to turn it until it lies along the line of text. Two fingers turn and size the box too. Near straight, it settles on straight.
-        - The box is turned upright before it is read, so a slanted sign or a page photographed at an angle reads like straight text. Reading the whole photo skips slanted lines, so use a turned box for them.
+    - Boxes
+        - To read only some of it, drag over the text to draw a box, then tap the icon with the slanted box. Drag inside the box to move it, drag a corner to size it, and drag the round knob above it to turn it along a slanted line. Near straight, it settles on straight.
+        - Tap the plus to keep the box and draw another one. Boxes are numbered. Tap a box to change it again, or the bin to remove it. Reading gives one part for each box, in their order.
+        - Pinch with two fingers to zoom in on small text and move around the photo. Back goes out to the whole photo.
+        - The box is turned upright and enlarged before it is read, so a slanted sign or small print reads like straight text. Reading the whole photo skips slanted lines, so use a turned box for them.
         - ![A box turned along a slanted sticker, and its text](../img/wiki/text-box.png)
     - The text
-        - What was read is copied at once and shown at the bottom. Hold a word in it to select only part, or tap the copy icon to copy all of it again. Back or the cross hides it.
+        - What was read is copied at once and listed at the bottom, a part for each box. Each part has its own copy button, and the copy icon at the top copies all of them, one after another on new lines. Hold a word to select only part of it.
+    - Kept texts
+        - Every reading is kept with the photo. The icon at the top right, with the number of texts beside it, lists them with their date. Change a text by typing in it, copy it, delete it, or tap the box icon to see where on the photo it came from.
+        - In the editor, Texts in the three dot menu opens the same list.
+        - The texts stay in the app, with the photo's history: they stay when the photo moves to an album, and go when the app and its data are removed. They aren't part of the exported backup yet.
+    - Privacy
         - Reading happens on the phone. Nothing is sent anywhere, and the app still has no internet permission.
     - What it reads well
         - Printed English, in most fonts. Handwriting and very small or blurry print read poorly, and a box drawn closely around small text helps.

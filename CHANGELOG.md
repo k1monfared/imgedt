@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Text from a photo, with the new T button in the editor. Read the whole photo, or draw a box around some text, turn it with its knob or two fingers to follow a slanted line, and read only that. Every part found, in any font, is outlined and copied, with a blank line between parts, and shown so a part of it can be selected
+- Several boxes: the plus keeps a box and starts another, and reading gives a list with a copy button for each part, or all of them one per line. Pinch to zoom in on small text while placing boxes
+- Texts are kept with the photo. The text screen lists them with their date, to change, copy, delete or show where they came from, and Texts in the editor's menu opens that list
 - Reading happens on the phone with Tesseract and its small English model, and the app still has no internet permission
 
 ### Changed

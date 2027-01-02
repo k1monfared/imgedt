@@ -513,7 +513,7 @@ public class EditorActivity extends Activity {
         if (together == null) {
             ImageView text = Ui.iconButton(this, R.drawable.ic_tab_text);
             text.setContentDescription("Text from photo");
-            text.setOnClickListener(v -> openOcr());
+            text.setOnClickListener(v -> openOcr(false));
             bubble.addView(text, new LinearLayout.LayoutParams(dp(64), dp(48)));
         }
 
@@ -1176,6 +1176,10 @@ public class EditorActivity extends Activity {
         if (PhotoWriter.isMediaStore(photoUri) && !copyOnly && together == null) {
             m.add(0, 8, 5, "Metadata");
         }
+        if (PhotoWriter.isMediaStore(photoUri) && together == null
+                && !com.imgedt.editor.ocr.OcrStore.load(this, photoUri).isEmpty()) {
+            m.add(0, 9, 5, "Texts");
+        }
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: share(); break;
@@ -1186,6 +1190,7 @@ public class EditorActivity extends Activity {
                 case 4: delete(); break;
                 case 5: copyEdits(); break;
                 case 8: showMetadata(); break;
+                case 9: openOcr(true); break;
                 default: break;
             }
             return true;
@@ -1757,7 +1762,7 @@ public class EditorActivity extends Activity {
     // --------------------------------------------------- crop and draw
 
     /** The text screen, over the photo as it looks now: adjusted, cropped and drawn on. */
-    private void openOcr() {
+    private void openOcr(final boolean showTexts) {
         finishCaption();
         commit();
         if (busy || renderer == null || session == null) return;
@@ -1771,7 +1776,11 @@ public class EditorActivity extends Activity {
                 if (isFinishing() || shown == null) return;
                 session.preview = shown;
                 onSubScreen = true;
-                startActivityForResult(new Intent(this, com.imgedt.editor.ocr.OcrActivity.class), REQUEST_OCR);
+                Intent ocr = new Intent(this, com.imgedt.editor.ocr.OcrActivity.class);
+                // Texts are kept for photos in the gallery, which keep their address.
+                if (PhotoWriter.isMediaStore(photoUri)) ocr.putExtra(com.imgedt.editor.ocr.OcrActivity.EXTRA_PHOTO, photoUri);
+                ocr.putExtra(com.imgedt.editor.ocr.OcrActivity.EXTRA_SHOW_TEXTS, showTexts);
+                startActivityForResult(ocr, REQUEST_OCR);
                 overridePendingTransition(0, 0);
             });
         }, "ImgEdtOcrPreview").start();

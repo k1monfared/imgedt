@@ -20,4 +20,10 @@ public class OcrTextTest {
         assertEquals("", OcrText.tidy(null));
         assertEquals("x  y", OcrText.tidy("x  y\r\n"));
     }
+
+    @Test
+    public void copyAllPutsEachPartOnItsOwnLine() {
+        assertEquals("one\ntwo lines\n\nhere\nthree",
+                OcrText.lines(Arrays.asList("one\n", "", "two lines\n\nhere", "three ")));
+    }
 }
