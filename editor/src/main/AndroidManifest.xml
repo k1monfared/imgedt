@@ -41,6 +41,12 @@
             android:windowSoftInputMode="adjustNothing"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
 
+        <activity
+            android:name="com.imgedt.editor.ocr.OcrActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
         <provider
             android:name="com.imgedt.editor.ShareProvider"
             android:authorities="${applicationId}.imgedt.share"

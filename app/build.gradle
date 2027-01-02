@@ -17,6 +17,12 @@ android {
         versionName "0.6.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        // The text reader's native code is kept for phones (ARM) and for 64-bit x86
+        // (emulators and some Chromebooks), not for old 32-bit x86, to keep the APK small.
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
     }
 
     // A shared debug key, so each test build installs over the last one instead of

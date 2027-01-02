@@ -52,6 +52,8 @@ dependencies {
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
     // Reads everything a photo says about itself (Apache-2.0, with Adobe's XMP core, BSD).
     implementation 'com.drewnoakes:metadata-extractor:2.19.0'
+    // Reads text from photos on the phone: Tesseract 5 with Leptonica (Apache-2.0 and BSD-2-Clause).
+    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.12.1'

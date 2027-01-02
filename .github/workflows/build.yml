@@ -35,6 +35,17 @@ jobs:
             echo "$(du -k "$f" | cut -f1) KB  $f"
           done | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Check the APKs ask for no network and list their native code
+        run: |
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          for f in app/build/outputs/apk/*/*.apk; do
+            echo "Permissions in $f:"; "$AAPT2" dump permissions "$f"
+            if "$AAPT2" dump permissions "$f" | grep -q 'android.permission.INTERNET'; then
+              echo "::error::$f asks for the internet"; exit 1
+            fi
+            unzip -l "$f" 'lib/*' 'assets/tessdata/*' | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Run smart tests (JVM only in CI)
         run: |
           chmod +x scripts/run-smart-tests.sh
