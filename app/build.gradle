@@ -3,6 +3,8 @@ apply plugin: 'com.android.application'
 android {
     compileSdkVersion 35
     buildToolsVersion '36.1.0'
+    // The NDK that built the text reader; Gradle needs it here too to strip its libraries.
+    ndkVersion '27.2.12479018'
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
