@@ -11,6 +11,8 @@
         - Test builds before 0.4.0 were signed differently. Removing one deletes its history and stored originals, so save copies of anything you may want first.
     - I lost my history after uninstalling
         - It is kept inside the app. Export a backup first, or choose to keep the app's data when Android offers it.
+    - Text from a photo reads wrong or finds nothing
+        - Draw a box closely around the text, turned to follow it, and read the box. Small print reads better that way. Handwriting and languages in other scripts aren't read yet.
     - I want to see the tour again
         - Settings, then "Replay the tour".
     - Something else

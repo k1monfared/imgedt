@@ -2,6 +2,7 @@
     - No network
         - ImgEdt has no internet permission. It can't send your photos or anything else anywhere.
         - There are no ads and no tracking.
+        - Reading text from a photo happens on the phone, with a model that comes in the app.
     - Permissions it asks for
         - Photo access, to show the gallery. The app works without it.
         - "Only some photos" on Android 14 and later, if you prefer to share a few.

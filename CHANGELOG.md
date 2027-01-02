@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Text from a photo, with the new T button in the editor. Read the whole photo, or draw a box around some text, turn it with its knob or two fingers to follow a slanted line, and read only that. Every part found, in any font, is outlined and copied, with a blank line between parts, and shown so a part of it can be selected
+- Reading happens on the phone with Tesseract and its small English model, and the app still has no internet permission
+
+### Changed
+- The app includes Tesseract4Android (Tesseract and Leptonica), which makes the APK larger (see THIRD_PARTY.md). Its native code is kept for ARM phones and 64-bit x86
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
