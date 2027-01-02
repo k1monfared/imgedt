@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reading happens on the phone with Tesseract and its small English model, and the app still has no internet permission
 
 ### Changed
-- The app includes Tesseract4Android (Tesseract and Leptonica), which makes the APK larger (see THIRD_PARTY.md). Its native code is kept for ARM phones and 64-bit x86
+- The app includes Tesseract4Android (Tesseract and Leptonica), which makes the APK larger (see THIRD_PARTY.md). The release APK grows from about 0.4 MB to about 8 MB. Its native code is kept for ARM phones only; on x86 devices the app works but can't read text
 
 ## [0.6.0] - 2026-12-29
 

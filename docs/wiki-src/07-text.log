@@ -11,3 +11,4 @@
         - Reading happens on the phone. Nothing is sent anywhere, and the app still has no internet permission.
     - What it reads well
         - Printed English, in most fonts. Handwriting and very small or blurry print read poorly, and a box drawn closely around small text helps.
+        - It needs a phone with an ARM processor, as nearly all are. On the few with an x86 processor, such as some Chromebooks, the app says reading text isn't available.
