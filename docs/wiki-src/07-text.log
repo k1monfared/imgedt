@@ -11,12 +11,15 @@
         - ![A box turned along a slanted sticker, and its text](../img/wiki/text-box.png)
     - The text
         - What was read is copied at once and listed at the bottom, a part for each box. Each part has its own copy button, and the copy icon at the top copies all of them, one after another on new lines. Hold a word to select only part of it.
+        - ![Two numbered boxes and their two parts](../img/wiki/text-boxes.png)
     - Kept texts
         - Every reading is kept with the photo. The icon at the top right, with the number of texts beside it, lists them with their date. Change a text by typing in it, copy it, delete it, or tap the box icon to see where on the photo it came from.
         - In the editor, Texts in the three dot menu opens the same list.
+        - ![The texts kept with a photo](../img/wiki/text-kept.png)
         - The texts stay in the app, with the photo's history: they stay when the photo moves to an album, and go when the app and its data are removed. They aren't part of the exported backup yet.
     - Privacy
         - Reading happens on the phone. Nothing is sent anywhere, and the app still has no internet permission.
     - What it reads well
+        - The photo is cleaned before it is read: uneven light and shadows are evened out, a dark screen is turned over and the contrast is stretched. Parts the reader isn't sure of are left out, and O or l read among digits become 0 or 1.
         - Printed English, in most fonts. Handwriting and very small or blurry print read poorly, and a box drawn closely around small text helps.
         - It needs a phone with an ARM processor, as nearly all are. On the few with an x86 processor, such as some Chromebooks, the app says reading text isn't available.
