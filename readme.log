@@ -75,6 +75,12 @@
         - Size set with a wedge slider on the left edge, with a preview dot while you drag
         - Unlimited undo and redo, and everything drawn stays editable when you open Draw again (until a crop)
         - Drawings sit on their own layer above the photo, so adjustments never recolor them
+    - Text from a photo
+        - Read the whole photo, or only the text inside a box that you draw, move, size and turn to follow a slanted line
+        - Several numbered boxes, each read as its own part; pinch to zoom in on small text
+        - Every part found, in any font or size, is outlined on the photo; the text is copied at once and listed, each part with its own copy button, or all of them one per line
+        - Texts are kept with the photo, to read again, change, copy or delete, from the text screen or Texts in the editor's menu
+        - Runs on the phone with Tesseract 5 and its best English model (tessdata_best). The photo is cleaned first (light evened out, a dark screen turned over, contrast stretched), parts the reader isn't sure of are dropped, and O or l read among digits become 0 or 1. Nothing is sent anywhere
     - App
         - Gallery of your photos by date taken, in three views: Browse (folders), Albums side by side, or All photos. Pinch to show 2 to 6 across
         - Select whole albums, then edit, move, delete or share their photos
@@ -100,9 +106,10 @@
         - Receives one or several photos shared from other apps (Share, Edit, Open with)
         - Without photo access, "Choose photos" opens the system photo picker, which needs no permission
         - No network permission, no ads, no tracking
-        - Few libraries, all FOSS: AndroidX ExifInterface, metadata-extractor, the Kotlin library and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
+        - Few libraries, all FOSS: AndroidX ExifInterface, metadata-extractor, the Kotlin library, Tesseract4Android for reading text, and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
     - Not included yet
-        - Skin smoothing and the blur brush
+        - Skin smoothing
+        - Reading handwriting, and languages in scripts other than the Latin alphabet
     - Permissions
         - `READ_MEDIA_IMAGES` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 12 and earlier): Only to show the gallery grid on the home screen: Asked once on first launch; the app works without it
         - `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+): Lets you allow only some photos instead of all of them: Same prompt as above
@@ -125,9 +132,11 @@
 - Building
     - Requirements:
         - Android SDK (platform 35, build tools 36.1.0)
+        - Android NDK r27c (27.2.12479018) and CMake 3.22.1, which Gradle installs itself if the SDK licenses are accepted
         - JDK 17 or later
+    - The text reader's engine, Tesseract4Android, is built from its source in the third_party/tesseract4android submodule, the same way F-Droid builds it. The first build takes several minutes
     - Clone and build:
-        - git clone https://github.com/k1monfared/imgedt.git
+        - git clone --recurse-submodules https://github.com/k1monfared/imgedt.git
         - cd imgedt
         - ./gradlew assembleDebug
     - Output APK: app/build/outputs/apk/debug/app-debug.apk
@@ -225,11 +234,24 @@
                 - OverlayPainter.java: Draws ops on a canvas
                 - ColorPicker.java: Palette and custom color dialog
                 - StickerPicker.java: Emoji sticker dialog
+            - ocr/
+                - OcrActivity.java: The text screen: whole photo or a box, the result sheet and copying
+                - OcrView.java: The photo with the box to draw, move, size and turn
+                - TextBox.java: The turned box's math (corners, dragging, turning, mapping back)
+                - OcrEngine.java: Runs Tesseract on the photo or on the box turned upright
+                - OcrCleanup.java: Evens out light and contrast before reading
+                - OcrText.java: Tidies the text that was read and fixes letters read as digits
+                - OcrStore.java: The texts kept with each photo, in files/texts
+                - ZoomMath.java: Pinch zoom on the text screen
             - tour/
                 - Tour.java: Which parts of the guided tour were seen, and showing one
                 - TourOverlay.java: Dims the screen, rings the controls and shows the step card
+        - src/main/assets/tessdata/: The English model for reading text (tessdata_best, Apache-2.0)
         - src/main/res/drawable/: Vector icons (rotate, mirror, reset, eraser, undo, expand)
         - build.gradle: Editor library module config
+    - tesseract/
+        - build.gradle: Builds Tesseract4Android from third_party/tesseract4android, with a pinned NDK and flags that keep build paths out, so builds match
+    - third_party/tesseract4android/: Tesseract4Android 4.9.0, a git submodule (Tesseract, Leptonica, libjpeg, libpng)
     - docs/
         - index.html: GitHub Pages landing page
         - wiki-src/: Documentation text, one loglog file per page

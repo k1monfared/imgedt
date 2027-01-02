@@ -69,6 +69,14 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Unlimited undo and redo, and everything drawn stays editable when you open Draw again (until a crop)
 - Drawings sit on their own layer above the photo, so adjustments never recolor them
 
+### Text from a photo
+
+- Read the whole photo, or only the text inside a box that you draw, move, size and turn to follow a slanted line
+- Several numbered boxes, each read as its own part; pinch to zoom in on small text
+- Every part found, in any font or size, is outlined on the photo; the text is copied at once and listed, each part with its own copy button, or all of them one per line
+- Texts are kept with the photo, to read again, change, copy or delete, from the text screen or Texts in the editor's menu
+- Runs on the phone with Tesseract 5 and its best English model (tessdata_best). The photo is cleaned first (light evened out, a dark screen turned over, contrast stretched), parts the reader isn't sure of are dropped, and O or l read among digits become 0 or 1. Nothing is sent anywhere
+
 ### App
 
 - Gallery of your photos by date taken, in three views: Browse (folders), Albums side by side, or All photos. Pinch to show 2 to 6 across
@@ -95,11 +103,12 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Receives one or several photos shared from other apps (Share, Edit, Open with)
 - Without photo access, "Choose photos" opens the system photo picker, which needs no permission
 - No network permission, no ads, no tracking
-- Few libraries, all FOSS: AndroidX ExifInterface, metadata-extractor, the Kotlin library and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
+- Few libraries, all FOSS: AndroidX ExifInterface, metadata-extractor, the Kotlin library, Tesseract4Android for reading text, and the metadata stripper from EXIF Remove (see [THIRD_PARTY.md](THIRD_PARTY.md))
 
 ### Not included yet
 
-- Skin smoothing and the blur brush
+- Skin smoothing
+- Reading handwriting, and languages in scripts other than the Latin alphabet
 
 ---
 
@@ -163,7 +172,7 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 | Target SDK | API 35 |
 | Build | Gradle 8.7, AGP 8.6.1 |
 | Rendering | OpenGL ES 2.0 via EGL |
-| Runtime dependencies | AndroidX ExifInterface, Kotlin library |
+| Runtime dependencies | AndroidX ExifInterface, metadata-extractor, Kotlin library, Tesseract4Android |
 | CI/CD | GitHub Actions (build, JVM tests, emulator tests) |
 
 ---
@@ -174,7 +183,6 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 - Test on more physical devices
 - F-Droid submission
 - Skin smoothing (multi-pass high-pass filter with mask)
-- Blur brush
 
 ### Medium Term
 
@@ -188,12 +196,15 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 
 ### Requirements
 - Android SDK (platform 35, build tools 36.1.0)
+- Android NDK r27c (27.2.12479018) and CMake 3.22.1, which Gradle installs itself if the SDK licenses are accepted
 - JDK 17 or later
 
 ### Build and Install
 
+The text reader's engine, Tesseract4Android, is built from its source in the `third_party/tesseract4android` submodule, the same way F-Droid builds it, so clone with submodules. The first build compiles it and takes several minutes.
+
 ```bash
-git clone https://github.com/k1monfared/imgedt.git
+git clone --recurse-submodules https://github.com/k1monfared/imgedt.git
 cd imgedt
 ./gradlew assembleDebug
 adb install app/build/outputs/apk/debug/app-debug.apk
@@ -279,6 +290,7 @@ imgedt/
 │       ├── Backup.java                 # Export and import of history and captions
 │       ├── MetadataDialog.java         # See, delete or scramble metadata
 │       ├── tour/                       # The guided tour
+│       ├── ocr/                        # Text from a photo: screen, turned box, Tesseract runner
 │       ├── ShareProvider.java          # Shares the edited photo with other apps
 │       ├── ShareIntents.java           # Builds and reads share intents for one or several photos
 │       ├── CurvesView.java             # Curves editor, drawn over the photo
@@ -312,6 +324,8 @@ imgedt/
 ├── k1pp/                               # About and Support sections shared with the author's other apps
 ├── fastlane/                           # Store texts and screenshots for F-Droid
 ├── fdroid/                             # F-Droid build recipe
+├── tesseract/                          # Builds Tesseract4Android from source, reproducibly
+├── third_party/tesseract4android/      # Tesseract4Android 4.9.0 (git submodule)
 ├── scripts/                            # Publishing, wiki build, tests
 ├── docs/
 │   ├── index.html                      # GitHub Pages site

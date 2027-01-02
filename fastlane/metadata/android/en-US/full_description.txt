@@ -11,6 +11,7 @@ Edit
 * Crop, rotate, turn and flip
 * Fix perspective by dial, by dragging four corners, or automatically
 * Draw, add shapes, text and stickers, then move, resize and turn them
+* Copy the text of a photo, or of a box turned to follow a slanted line, read on the phone
 * Edit several photos together, or copy the edits of one onto others
 
 Keep your originals

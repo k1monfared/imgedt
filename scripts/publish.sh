@@ -18,6 +18,8 @@ TAG="v$VERSION"
 [ "$(git branch --show-current)" = full-editor ] || { echo "Switch to full-editor first."; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Commit or set aside your changes first."; exit 1; }
 git fetch origin
+# The text reader is built from the source in this submodule, as F-Droid builds it.
+git submodule update --init --recursive
 git merge-base --is-ancestor origin/master HEAD || { echo "master has commits that full-editor lacks. Merge them first."; exit 1; }
 
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
@@ -59,8 +61,13 @@ Builds:
     versionCode: $CODE
     commit: $COMMIT
     subdir: app
+    submodules: true
     gradle:
       - yes
+    ndk: r27c
+    scandelete:
+      - third_party/tesseract4android/gradle/wrapper/gradle-wrapper.jar
+      - third_party/tesseract4android/tesseract4android/src/main/cpp/leptonica/src/prog/fuzzing
 
 AllowedAPKSigningKeys: $FINGERPRINT
 

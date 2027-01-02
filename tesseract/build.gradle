@@ -1,0 +1,70 @@
+// Tesseract4Android, built here from its source in third_party/tesseract4android (a git
+// submodule pinned to its 4.9.0 tag), instead of fetched ready-built. F-Droid builds the
+// app from source and checks that its APK matches the signed release, so the release
+// has to be built the same way: from this source, with this NDK, and with the flags
+// below, which keep the build folder's path and a random build id out of the libraries.
+apply plugin: 'com.android.library'
+
+def upstream = file('../third_party/tesseract4android/tesseract4android')
+
+android {
+    namespace 'cz.adaptech.tesseract4android'
+    compileSdkVersion 35
+    // NDK r27c. The F-Droid recipe names the same one.
+    ndkVersion '27.2.12479018'
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdkVersion 21
+        targetSdkVersion 35
+        externalNativeBuild {
+            cmake {
+                def noPaths = "-ffile-prefix-map=${rootDir.absolutePath}=. -Wl,--build-id=none -Wno-unused-command-line-argument"
+                cFlags noPaths
+                cppFlags noPaths
+                // Optimized native code in debug builds too; the debug build of the engine is very slow.
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_BUILD_TYPE=Release'
+            }
+        }
+        ndk {
+            // ARM for phones. 64-bit x86 only for the emulator that runs the device tests;
+            // the app leaves it out of its APK.
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
+    }
+
+    // The library's own build has this one flavor; its code reads BuildConfig.FLAVOR.
+    flavorDimensions 'parallelization'
+    productFlavors {
+        standard {
+            dimension 'parallelization'
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "${upstream}/src/main/cpp/CMakeLists.txt"
+            version '3.22.1'
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs = ["${upstream}/src/main/java"]
+            manifest.srcFile "${upstream}/src/main/AndroidManifest.xml"
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    // The version the library itself uses, which needs no Kotlin.
+    implementation 'androidx.annotation:annotation:1.3.0'
+}

@@ -1,11 +1,13 @@
 - Building from source
     - What you need
-        - The Android SDK with platform 35 and build tools 36.1.0, and JDK 17 or later.
+        - The Android SDK with platform 35 and build tools 36.1.0, NDK r27c (27.2.12479018) and CMake 3.22.1, and JDK 17 or later. Gradle installs the NDK and CMake itself if the SDK licenses are accepted.
     - Build and install
-        - `git clone https://github.com/k1monfared/imgedt.git`
+        - `git clone --recurse-submodules https://github.com/k1monfared/imgedt.git`
         - `cd imgedt`
         - `./gradlew assembleDebug`
         - `adb install app/build/outputs/apk/debug/app-debug.apk`
+    - The text reader
+        - Tesseract is built from its source in `third_party/tesseract4android`, a git submodule. In a clone made without it, run `git submodule update --init`. The first build compiles it, which takes several minutes.
     - Tests
         - `./gradlew testDebugUnitTest` runs the tests on your computer.
         - `./gradlew connectedDebugAndroidTest` runs the tests on a phone or emulator.

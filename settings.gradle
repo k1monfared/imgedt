@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "MobilePhotoEditor"
 include ':app'
 include ':editor'
+// The text reader, built from the source in third_party/tesseract4android.
+include ':tesseract'

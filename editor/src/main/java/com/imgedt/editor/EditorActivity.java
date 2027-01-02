@@ -76,6 +76,9 @@ public class EditorActivity extends Activity {
 
     private static final int REQUEST_CROP = 100;
     private static final int REQUEST_PAINT = 101;
+    private static final int REQUEST_OCR = 109;
+    /** The text screen reads a larger picture than crop and draw show, so small print still reads. */
+    private static final int OCR_SIDE = 4096;
     /** Longest side of the previews handed to the crop and draw screens. */
     private static final int SCREEN_PREVIEW_SIDE = 2048;
     private static final int MAX_CAPTION = 1024;
@@ -506,6 +509,13 @@ public class EditorActivity extends Activity {
         draw.setOnClickListener(v -> openScreen(REQUEST_PAINT));
         drawButton = draw;
         bubble.addView(draw, new LinearLayout.LayoutParams(dp(64), dp(48)));
+
+        if (together == null) {
+            ImageView text = Ui.iconButton(this, R.drawable.ic_tab_text);
+            text.setContentDescription("Text from photo");
+            text.setOnClickListener(v -> openOcr(false));
+            bubble.addView(text, new LinearLayout.LayoutParams(dp(64), dp(48)));
+        }
 
         adjustButton = Ui.iconButton(this, R.drawable.ic_tab_tune);
         adjustButton.setContentDescription("Adjust");
@@ -1166,6 +1176,10 @@ public class EditorActivity extends Activity {
         if (PhotoWriter.isMediaStore(photoUri) && !copyOnly && together == null) {
             m.add(0, 8, 5, "Metadata");
         }
+        if (PhotoWriter.isMediaStore(photoUri) && together == null
+                && !com.imgedt.editor.ocr.OcrStore.load(this, photoUri).isEmpty()) {
+            m.add(0, 9, 5, "Texts");
+        }
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: share(); break;
@@ -1176,6 +1190,7 @@ public class EditorActivity extends Activity {
                 case 4: delete(); break;
                 case 5: copyEdits(); break;
                 case 8: showMetadata(); break;
+                case 9: openOcr(true); break;
                 default: break;
             }
             return true;
@@ -1746,6 +1761,31 @@ public class EditorActivity extends Activity {
 
     // --------------------------------------------------- crop and draw
 
+    /** The text screen, over the photo as it looks now: adjusted, cropped and drawn on. */
+    private void openOcr(final boolean showTexts) {
+        finishCaption();
+        commit();
+        if (busy || renderer == null || session == null) return;
+        setBusy(true);
+        resetZoom();
+        final FilterRenderer r = renderer;
+        new Thread(() -> {
+            Bitmap shown = r.renderToBitmap(OCR_SIDE, true);
+            main.post(() -> {
+                setBusy(false);
+                if (isFinishing() || shown == null) return;
+                session.preview = shown;
+                onSubScreen = true;
+                Intent ocr = new Intent(this, com.imgedt.editor.ocr.OcrActivity.class);
+                // Texts are kept for photos in the gallery, which keep their address.
+                if (PhotoWriter.isMediaStore(photoUri)) ocr.putExtra(com.imgedt.editor.ocr.OcrActivity.EXTRA_PHOTO, photoUri);
+                ocr.putExtra(com.imgedt.editor.ocr.OcrActivity.EXTRA_SHOW_TEXTS, showTexts);
+                startActivityForResult(ocr, REQUEST_OCR);
+                overridePendingTransition(0, 0);
+            });
+        }, "ImgEdtOcrPreview").start();
+    }
+
     private void openScreen(int request) {
         finishCaption();
         commit();
@@ -1795,6 +1835,12 @@ public class EditorActivity extends Activity {
         consent.onActivityResult(requestCode, resultCode);
         writeAccess.onActivityResult(requestCode, resultCode);
         deleter.onActivityResult(requestCode, resultCode);
+        if (requestCode == REQUEST_OCR) {
+            // Reading text changes nothing in the photo.
+            onSubScreen = false;
+            if (session != null) session.clearPreviews();
+            return;
+        }
         if (requestCode != REQUEST_CROP && requestCode != REQUEST_PAINT) return;
         onSubScreen = false;
         if (session == null) return;

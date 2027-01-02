@@ -3,6 +3,8 @@ apply plugin: 'com.android.application'
 android {
     compileSdkVersion 35
     buildToolsVersion '36.1.0'
+    // The NDK that built the text reader; Gradle needs it here too to strip its libraries.
+    ndkVersion '27.2.12479018'
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -17,6 +19,14 @@ android {
         versionName "0.6.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        missingDimensionStrategy 'parallelization', 'standard'
+
+        // The text reader's native code is kept for ARM phones only, which saves about
+        // 3 MB. On x86 (some Chromebooks, emulators) the app works but can't read text.
+        // The editor's own device tests still carry every ABI, so they run on x86.
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
     }
 
     // A shared debug key, so each test build installs over the last one instead of

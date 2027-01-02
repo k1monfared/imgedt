@@ -10,11 +10,15 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      native: ${{ steps.native.outputs.hash }}
+      apk: ${{ steps.native.outputs.apk }}
 
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -34,6 +38,24 @@ jobs:
           for f in app/build/outputs/apk/*/*.apk; do
             echo "$(du -k "$f" | cut -f1) KB  $f"
           done | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the APKs ask for no network and list their native code
+        run: |
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          for f in app/build/outputs/apk/*/*.apk; do
+            echo "Permissions in $f:"; "$AAPT2" dump permissions "$f"
+            if "$AAPT2" dump permissions "$f" | grep -q 'android.permission.INTERNET'; then
+              echo "::error::$f asks for the internet"; exit 1
+            fi
+            unzip -l "$f" 'lib/*' 'assets/tessdata/*' | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Fingerprint the release APK's native code
+        id: native
+        run: |
+          bash scripts/native-hashes.sh app/build/outputs/apk/release/*.apk | tee native.sha | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "hash=$(sha256sum native.sha | cut -c1-64)" >> "$GITHUB_OUTPUT"
+          echo "apk=$(sha256sum app/build/outputs/apk/release/*.apk | cut -c1-64)" >> "$GITHUB_OUTPUT"
 
       - name: Run smart tests (JVM only in CI)
         run: |
@@ -60,10 +82,12 @@ jobs:
 
   device-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -86,7 +110,22 @@ jobs:
           target: default
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: chmod +x gradlew && ./gradlew :editor:connectedDebugAndroidTest
+          # The text screen's test saves pictures of the screen in Download/imgedt-screens.
+          # They are printed as base64 between SCREEN lines, reports as text between REPORT
+          # lines, and kept as an artifact.
+          script: |
+            chmod +x gradlew && ./gradlew :editor:connectedDebugAndroidTest
+            mkdir -p device-screens && adb pull /sdcard/Download/imgedt-screens/. device-screens/ || true
+            for f in device-screens/*.txt; do [ -f "$f" ] && echo "REPORT $f" && cat "$f" && echo "REPORT END"; done; true
+            for f in device-screens/*.png; do [ -f "$f" ] && echo "SCREEN $f" && base64 -w 0 "$f" && echo && echo "SCREEN END"; done; true
+
+      - name: Upload screen pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-screens
+          path: device-screens/
+          if-no-files-found: ignore
 
       - name: Upload device test report
         if: always()
@@ -94,3 +133,44 @@ jobs:
         with:
           name: device-test-report
           path: editor/build/reports/androidTests/
+
+  # F-Droid builds the app itself and ships the signed release only if its build matches.
+  # This builds the release again from a different folder and checks that the text
+  # reader's native code comes out the same, so no build path leaks into it.
+  reproducible:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          path: elsewhere/a/longer/folder/imgedt
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build the release APK again
+        working-directory: elsewhere/a/longer/folder/imgedt
+        run: chmod +x gradlew && ./gradlew --no-build-cache :app:assembleRelease
+
+      - name: Compare with the first build
+        working-directory: elsewhere/a/longer/folder/imgedt
+        run: |
+          bash scripts/native-hashes.sh app/build/outputs/apk/release/*.apk > native.sha
+          HASH=$(sha256sum native.sha | cut -c1-64)
+          APK=$(sha256sum app/build/outputs/apk/release/*.apk | cut -c1-64)
+          {
+            echo "Native code: first build ${{ needs.build.outputs.native }}, this build $HASH"
+            echo "Whole unsigned APK: first build ${{ needs.build.outputs.apk }}, this build $APK"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$HASH" != "${{ needs.build.outputs.native }}" ]; then
+            cat native.sha
+            echo "::error::The native code differs between two folders"
+            exit 1
+          fi
+
