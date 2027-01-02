@@ -75,7 +75,7 @@ Changes appear instantly as you drag. Hold the photo to compare with the origina
 - Several numbered boxes, each read as its own part; pinch to zoom in on small text
 - Every part found, in any font or size, is outlined on the photo; the text is copied at once and listed, each part with its own copy button, or all of them one per line
 - Texts are kept with the photo, to read again, change, copy or delete, from the text screen or Texts in the editor's menu
-- Runs on the phone with Tesseract 5 and its small English model (tessdata_fast). Nothing is sent anywhere
+- Runs on the phone with Tesseract 5 and its best English model (tessdata_best). The photo is cleaned first (light evened out, a dark screen turned over, contrast stretched), parts the reader isn't sure of are dropped, and O or l read among digits become 0 or 1. Nothing is sent anywhere
 
 ### App
 

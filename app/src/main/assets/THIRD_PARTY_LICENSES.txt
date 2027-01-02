@@ -13,7 +13,7 @@ Under the Apache License 2.0 (text below)
   JetBrains annotations, JetBrains
   Tesseract4Android, Copyright 2019 Adaptech s.r.o., Robert Pösel
   Tesseract OCR, the Tesseract authors
-  The English model, tessdata_fast, the Tesseract authors
+  The English model, tessdata_best, the Tesseract authors
 
 Under the BSD 3-Clause License (text below)
   Adobe XMP Core

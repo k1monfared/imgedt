@@ -80,7 +80,7 @@
         - Several numbered boxes, each read as its own part; pinch to zoom in on small text
         - Every part found, in any font or size, is outlined on the photo; the text is copied at once and listed, each part with its own copy button, or all of them one per line
         - Texts are kept with the photo, to read again, change, copy or delete, from the text screen or Texts in the editor's menu
-        - Runs on the phone with Tesseract 5 and its small English model (tessdata_fast). Nothing is sent anywhere
+        - Runs on the phone with Tesseract 5 and its best English model (tessdata_best). The photo is cleaned first (light evened out, a dark screen turned over, contrast stretched), parts the reader isn't sure of are dropped, and O or l read among digits become 0 or 1. Nothing is sent anywhere
     - App
         - Gallery of your photos by date taken, in three views: Browse (folders), Albums side by side, or All photos. Pinch to show 2 to 6 across
         - Select whole albums, then edit, move, delete or share their photos
@@ -239,13 +239,14 @@
                 - OcrView.java: The photo with the box to draw, move, size and turn
                 - TextBox.java: The turned box's math (corners, dragging, turning, mapping back)
                 - OcrEngine.java: Runs Tesseract on the photo or on the box turned upright
-                - OcrText.java: Tidies the text that was read
+                - OcrCleanup.java: Evens out light and contrast before reading
+                - OcrText.java: Tidies the text that was read and fixes letters read as digits
                 - OcrStore.java: The texts kept with each photo, in files/texts
                 - ZoomMath.java: Pinch zoom on the text screen
             - tour/
                 - Tour.java: Which parts of the guided tour were seen, and showing one
                 - TourOverlay.java: Dims the screen, rings the controls and shows the step card
-        - src/main/assets/tessdata/: The English model for reading text (tessdata_fast, Apache-2.0)
+        - src/main/assets/tessdata/: The English model for reading text (tessdata_best, Apache-2.0)
         - src/main/res/drawable/: Vector icons (rotate, mirror, reset, eraser, undo, expand)
         - build.gradle: Editor library module config
     - tesseract/

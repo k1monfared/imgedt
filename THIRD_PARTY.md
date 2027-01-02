@@ -17,6 +17,7 @@ https://github.com/jakobkreft/EXIF-Remove, commit 8aed5ab3bc9d3ee3d6cbf5bb895623
 
 ## Data in the app
 
-- `editor/src/main/assets/tessdata/eng.traineddata`: the English model from https://github.com/tesseract-ocr/tessdata_fast (Apache-2.0), unchanged. SHA-256 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+- `editor/src/main/assets/tessdata/eng.traineddata`: the best English model from https://github.com/tesseract-ocr/tessdata_best (Apache-2.0), unchanged. SHA-256 8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba
+- `editor/src/androidTest/assets/tessdata-fast/eng.traineddata`: the small English model from https://github.com/tesseract-ocr/tessdata_fast (Apache-2.0), unchanged, only in the device tests, which compare the two. SHA-256 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
 
 The license texts travel inside the APK, in `app/src/main/assets/THIRD_PARTY_LICENSES.txt`.

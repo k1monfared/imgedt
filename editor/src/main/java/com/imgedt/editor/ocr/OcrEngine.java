@@ -20,8 +20,11 @@ import java.util.List;
 
 /**
  * Reads text from a photo on the phone itself, with the Tesseract engine and its
- * small English model, so nothing leaves the device. Each call takes a fresh engine,
- * since one must not be shared between threads. Call it off the main thread.
+ * best English model, so nothing leaves the device. The photo is cleaned first
+ * ({@link OcrCleanup}), parts the reader isn't sure of are dropped, and letters it mixes
+ * up with digits are fixed by their word ({@link OcrText#fixConfusions}). Each call
+ * takes a fresh engine, since one must not be shared between threads. Call it off the
+ * main thread.
  */
 public final class OcrEngine {
 
@@ -31,6 +34,19 @@ public final class OcrEngine {
     static final float MIN_SHORT_SIDE = 160f;
     static final float MAX_SCALE = 4f;
     static final float MAX_SIDE = 4096f;
+    /** A part the reader is less sure of than this, out of 100, is left out as noise. */
+    static final float MIN_CONFIDENCE = 30f;
+
+    /** How to read: which model, and whether to clean the photo first. For tests. */
+    static final class Options {
+        final File dataDir;
+        final boolean cleanup;
+
+        Options(File dataDir, boolean cleanup) {
+            this.dataDir = dataDir;
+            this.cleanup = cleanup;
+        }
+    }
 
     /** A part of the text the reader found, and where it is on the photo. */
     public static final class Block {
@@ -73,7 +89,11 @@ public final class OcrEngine {
      * turned upright first so slanted lines read straight.
      */
     public static Result read(Context context, Bitmap photo, TextBox box) throws IOException {
-        File dataDir = prepareData(context);
+        return read(photo, box, new Options(prepareData(context), true));
+    }
+
+    static Result read(Bitmap photo, TextBox box, Options options) throws IOException {
+        File dataDir = options.dataDir;
         Bitmap image;
         float k = 1f;
         if (box == null) {
@@ -82,11 +102,22 @@ public final class OcrEngine {
             k = TextBox.readScale(box.width, box.height, MIN_SHORT_SIDE, MAX_SCALE, MAX_SIDE);
             image = uprightCopy(photo, box, k);
         }
+        int w = image.getWidth(), h = image.getHeight();
+        byte[] gray = null;
+        if (options.cleanup) {
+            gray = new byte[w * h];
+            int[] row = new int[w];
+            for (int y = 0; y < h; y++) {
+                image.getPixels(row, 0, w, 0, y, w, 1);
+                OcrCleanup.gray(row, gray, y * w);
+            }
+            OcrCleanup.clean(gray, w, h);
+        }
         try {
-            Result r = run(dataDir, image, box, k, TessBaseAPI.PageSegMode.PSM_AUTO);
+            Result r = run(dataDir, image, gray, box, k, TessBaseAPI.PageSegMode.PSM_AUTO);
             // A single short line can be too little for the page layout step to find.
             if (r.text.isEmpty() && box != null) {
-                r = run(dataDir, image, box, k, TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK);
+                r = run(dataDir, image, gray, box, k, TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK);
             }
             return r;
         } finally {
@@ -94,7 +125,8 @@ public final class OcrEngine {
         }
     }
 
-    private static Result run(File dataDir, Bitmap image, TextBox box, float k, int mode) throws IOException {
+    private static Result run(File dataDir, Bitmap image, byte[] gray, TextBox box, float k, int mode)
+            throws IOException {
         TessBaseAPI tess = new TessBaseAPI();
         try {
             if (!tess.init(dataDir.getAbsolutePath(), LANGUAGE, TessBaseAPI.OEM_LSTM_ONLY)) {
@@ -102,7 +134,10 @@ public final class OcrEngine {
             }
             tess.setPageSegMode(mode);
             tess.setVariable("preserve_interword_spaces", "1");
-            tess.setImage(image);
+            // Photos carry no useful resolution; this keeps the engine from guessing one.
+            tess.setVariable("user_defined_dpi", "300");
+            if (gray != null) tess.setImage(gray, image.getWidth(), image.getHeight(), 1, image.getWidth());
+            else tess.setImage(image);
             String all = tess.getUTF8Text();
             List<String> texts = new ArrayList<>();
             List<Block> blocks = new ArrayList<>();
@@ -111,15 +146,16 @@ public final class OcrEngine {
                 final int level = TessBaseAPI.PageIteratorLevel.RIL_BLOCK;
                 it.begin();
                 do {
-                    String t = OcrText.tidy(it.getUTF8Text(level));
+                    String t = OcrText.fixConfusions(OcrText.tidy(it.getUTF8Text(level)));
                     Rect r = it.getBoundingRect(level);
                     if (t.isEmpty() || r == null) continue;
+                    if (it.confidence(level) < MIN_CONFIDENCE || !OcrText.looksLikeText(t)) continue;
                     texts.add(t);
                     blocks.add(new Block(t, quad(r, box, k)));
                 } while (it.next(level));
                 it.delete();
             }
-            String text = texts.isEmpty() ? OcrText.tidy(all) : OcrText.join(texts);
+            String text = it == null ? OcrText.fixConfusions(OcrText.tidy(all)) : OcrText.join(texts);
             return new Result(text, blocks);
         } finally {
             tess.recycle();

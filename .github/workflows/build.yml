@@ -111,10 +111,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           # The text screen's test saves pictures of the screen in Download/imgedt-screens.
-          # They are printed as base64 between SCREEN lines and kept as an artifact.
+          # They are printed as base64 between SCREEN lines, reports as text between REPORT
+          # lines, and kept as an artifact.
           script: |
             chmod +x gradlew && ./gradlew :editor:connectedDebugAndroidTest
             mkdir -p device-screens && adb pull /sdcard/Download/imgedt-screens/. device-screens/ || true
+            for f in device-screens/*.txt; do [ -f "$f" ] && echo "REPORT $f" && cat "$f" && echo "REPORT END"; done; true
             for f in device-screens/*.png; do [ -f "$f" ] && echo "SCREEN $f" && base64 -w 0 "$f" && echo && echo "SCREEN END"; done; true
 
       - name: Upload screen pictures
