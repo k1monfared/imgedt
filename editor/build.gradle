@@ -18,6 +18,8 @@ android {
         minSdkVersion 21
         targetSdkVersion 35
 
+        missingDimensionStrategy 'parallelization', 'standard'
+
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -52,8 +54,9 @@ dependencies {
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
     // Reads everything a photo says about itself (Apache-2.0, with Adobe's XMP core, BSD).
     implementation 'com.drewnoakes:metadata-extractor:2.19.0'
-    // Reads text from photos on the phone: Tesseract 5 with Leptonica (Apache-2.0 and BSD-2-Clause).
-    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
+    // Reads text from photos on the phone: Tesseract4Android (Tesseract 5 with Leptonica,
+    // Apache-2.0 and BSD-2-Clause), built from source in the :tesseract module.
+    implementation project(':tesseract')
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.12.1'

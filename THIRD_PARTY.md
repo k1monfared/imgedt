@@ -12,7 +12,7 @@ https://github.com/jakobkreft/EXIF-Remove, commit 8aed5ab3bc9d3ee3d6cbf5bb895623
 - AndroidX ExifInterface (Apache-2.0)
 - metadata-extractor, by Drew Noakes (Apache-2.0), with Adobe XMP Core (BSD-3-Clause)
 - Kotlin standard library (Apache-2.0)
-- Tesseract4Android 4.9.0, by Adaptech (Apache-2.0), for reading text. It builds in Tesseract 5.5.1 (Apache-2.0), Leptonica 1.85.0 (BSD-2-Clause style), libjpeg 9f (Independent JPEG Group license) and libpng 1.6.48 (libpng license). It is fetched from JitPack, the one library that isn't on Maven Central
+- Tesseract4Android 4.9.0, by Adaptech (Apache-2.0), for reading text. It builds in Tesseract 5.5.1 (Apache-2.0), Leptonica 1.85.0 (BSD-2-Clause style), libjpeg 9f (Independent JPEG Group license) and libpng 1.6.48 (libpng license). It is built here from its source, in the `third_party/tesseract4android` git submodule pinned to the 4.9.0 tag (commit 15c534717b1cb58261b58d4e4c1200c7f81f668c), by the `tesseract` module
 - AndroidX Annotation and JetBrains annotations (Apache-2.0), used by the libraries above
 
 ## Data in the app

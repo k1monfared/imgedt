@@ -194,12 +194,15 @@ For saving, the same chain runs at full resolution (up to the GPU's texture limi
 
 ### Requirements
 - Android SDK (platform 35, build tools 36.1.0)
+- Android NDK r27c (27.2.12479018) and CMake 3.22.1, which Gradle installs itself if the SDK licenses are accepted
 - JDK 17 or later
 
 ### Build and Install
 
+The text reader's engine, Tesseract4Android, is built from its source in the `third_party/tesseract4android` submodule, the same way F-Droid builds it, so clone with submodules. The first build compiles it and takes several minutes.
+
 ```bash
-git clone https://github.com/k1monfared/imgedt.git
+git clone --recurse-submodules https://github.com/k1monfared/imgedt.git
 cd imgedt
 ./gradlew assembleDebug
 adb install app/build/outputs/apk/debug/app-debug.apk
@@ -319,6 +322,8 @@ imgedt/
 ├── k1pp/                               # About and Support sections shared with the author's other apps
 ├── fastlane/                           # Store texts and screenshots for F-Droid
 ├── fdroid/                             # F-Droid build recipe
+├── tesseract/                          # Builds Tesseract4Android from source, reproducibly
+├── third_party/tesseract4android/      # Tesseract4Android 4.9.0 (git submodule)
 ├── scripts/                            # Publishing, wiki build, tests
 ├── docs/
 │   ├── index.html                      # GitHub Pages site
