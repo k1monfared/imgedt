@@ -93,6 +93,7 @@ public class OcrScreenTest {
 
             scenario.onActivity(a -> byDescription(a, "Read the text in the box").performClick());
             String boxText = waitForText(scenario);
+            SystemClock.sleep(800);
             shot("3-box-read");
             String got = boxText.toUpperCase(Locale.US);
             assertTrue(boxText, got.contains("FRESH BREAD DAILY"));
@@ -107,6 +108,7 @@ public class OcrScreenTest {
                 byDescription(a, "Read the whole photo").performClick();
             });
             String all = waitForText(scenario).toUpperCase(Locale.US).replaceAll("\\s+", " ");
+            SystemClock.sleep(2500); // past the "copied" note
             shot("4-whole-photo");
             assertTrue(all, all.contains("FARMERS MARKET"));
             assertTrue(all, all.contains("EVERY SATURDAY MORNING"));

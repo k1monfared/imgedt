@@ -150,15 +150,22 @@ public class OcrActivity extends Activity {
         row.addView(hide, new LinearLayout.LayoutParams(dp(48), dp(48)));
         sheet.addView(row);
 
-        ScrollView scroll = new ScrollView(this);
+        // As tall as the text, up to two fifths of the screen, so a short find hides little.
+        final int max = getResources().getDisplayMetrics().heightPixels * 2 / 5;
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
+            }
+        };
         resultText = new TextView(this);
         resultText.setTextColor(Color.WHITE);
         resultText.setTextSize(15);
         resultText.setTextIsSelectable(true);
         resultText.setPadding(dp(16), 0, dp(16), dp(16));
         scroll.addView(resultText);
-        int max = getResources().getDisplayMetrics().heightPixels * 2 / 5;
-        sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, max));
+        sheet.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return sheet;
     }
 
